@@ -1,5 +1,5 @@
 {
   "projects": {
-    "default": "YOUR_GCP_PROJECT_ID"
+    "default": "prod-okjoker-portfolio-website"
   }
 }
