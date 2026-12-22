@@ -308,6 +308,28 @@ html[data-fx="off"] .tw-caret {
     .tx-noise, .tw-caret, .rot-caret { display: none !important; }
     [data-scramble] > .tx-src { color: inherit !important; -webkit-text-fill-color: currentColor !important; }
     .hero-name .char, [data-typewriter] .line { opacity: 1 !important; clip-path: none !important; }
-    .hero-rotator .rot { width: auto !important; }
-    .hero-rotator .rot-text { clip-path: none !important; }
+    /* mid-intro / mid-glitch letters: !important also beats running animations */
+    .hero-name .hn, .hero-name .char {
+        animation: none !important;
+        transform: none !important;
+        translate: none !important;
+        filter: none !important;
+        text-shadow: none !important;
+    }
+    /* the rotator may be mid-scramble (its glyphs are real text in .rot-text,
+       and page.pdf() fires no beforeprint): print the clean phrase list that
+       screen readers get instead of the animated box */
+    .hero-rotator .rot { display: none !important; }
+    .hero-rotator > .sr-only {
+        position: static !important;
+        width: auto;
+        height: auto;
+        margin: 0;
+        overflow: visible;
+        clip: auto;
+        white-space: normal;
+    }
+    /* a letter caught mid-glitch / mid-flicker prints as itself */
+    .hero-name .char.is-noise { color: inherit !important; -webkit-text-fill-color: currentColor !important; }
+    .hero-name .char::before, .hero-name .char::after { content: none !important; }
 }

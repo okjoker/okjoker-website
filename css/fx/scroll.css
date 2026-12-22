@@ -18,6 +18,14 @@
    (filter: none, clip-path: none, its own opacity) with nothing left behind.
    ========================================================================== */
 
+/* --marquee-skew is only read by .marquee-row itself (site.css), so it need
+   not inherit: a per-frame change then restyles one row, not every item in it */
+@property --marquee-skew {
+    syntax: '<angle>';
+    inherits: false;
+    initial-value: 0deg;
+}
+
 :root {
     --reveal-shift: 32px;
     --reveal-blur: 10px;

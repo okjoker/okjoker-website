@@ -51,7 +51,8 @@ function fontsReady(ms = 1200) {
 // Resolves when the scroll module starts revealing `node` (or its nearest
 // [data-reveal] ancestor): on its `reveal` event / .is-in class, plus the
 // stagger delay the event announced. Resolves at once when nothing will
-// reveal it (scroll module missing or not armed).
+// reveal it: the scroll module never armed by the time every module settled
+// (html[data-ready]); before that it may simply not have loaded yet.
 function whenRevealed(node, { root, ctx, revealAt }) {
     const host = node.closest('[data-reveal]');
     if (!host) return Promise.resolve();
@@ -68,11 +69,12 @@ function whenRevealed(node, { root, ctx, revealAt }) {
             if (wait > 8) setTimeout(resolve, wait);
             else resolve();
         };
-        const ok = () => revealAt.has(host) || host.classList.contains('is-in') || !root.classList.contains('reveal-armed');
+        const ok = () => revealAt.has(host) || host.classList.contains('is-in')
+            || (!root.classList.contains('reveal-armed') && root.dataset.ready === 'true');
         if (ok()) { finish(); return; }
         mo = new MutationObserver(() => { if (ok()) finish(); });
         mo.observe(host, { attributes: true, attributeFilter: ['class'] });
-        mo.observe(root, { attributes: true, attributeFilter: ['class'] });
+        mo.observe(root, { attributes: true, attributeFilter: ['class', 'data-ready'] });
         off = ctx.on('reveal', (d) => { if (d && d.el === host) finish(); });
     });
 }
@@ -130,7 +132,12 @@ export default function init(ctx) {
     });
     // scroll emits `reveal` {el, delay} as each [data-reveal] starts animating in
     const revealAt = new WeakMap();
-    ctx.on('reveal', (d) => { if (d && d.el) revealAt.set(d.el, performance.now() + (+d.delay || 0)); });
+    ctx.on('reveal', (d) => {
+        if (!d || !d.el) return;
+        revealAt.set(d.el, performance.now() + (+d.delay || 0));
+        // instant reveal (keyboard focus went in): final text, no decrypt
+        if (d.instant) each((u) => u.settleIn?.(d.el));
+    });
     const env = { ctx, root, ticker, revealAt };
     const mount = (label, setup) => {
         try {
@@ -153,6 +160,10 @@ export default function init(ctx) {
 
     ctx.on('fx', ({ on }) => each((u) => u.fx?.(on)));
     ctx.on('alert', ({ on }) => each((u) => u.alert?.(on)));
+    // printing: snap every effect to its final text (css/fx/text.css also
+    // hides the animated layers in print, for print paths with no events)
+    window.addEventListener('beforeprint', () => each((u) => u.snap?.()));
+    window.addEventListener('afterprint', () => each((u) => u.fx?.(ctx.fx)));
     document.addEventListener('visibilitychange', () => each((u) => u.visibility?.(!document.hidden)));
 
     let relayoutT = 0;
@@ -358,6 +369,14 @@ function setupScramble(env) {
             }
         },
         resizing() { for (const h of hosts) finish(h); },
+        settleIn(el) {
+            for (const [h, s] of S) {
+                if (h !== el && !el.contains(h)) continue;
+                finish(h);
+                s.played = true;
+                h.classList.add('tx-done');
+            }
+        },
     };
 }
 
@@ -510,7 +529,7 @@ function setupName({ ctx, ticker }) {
     window.addEventListener('scroll', () => {
         maybeKick();
         clearTimeout(scrollT);
-        scrollT = setTimeout(() => { if (proxOn()) measure(); }, 200);
+        scrollT = setTimeout(() => { if (visible && proxOn()) measure(); }, 200);
     }, { passive: true });
     document.addEventListener('mouseout', (e) => { if (!e.relatedTarget && proxOn()) kick(); });
 
@@ -674,10 +693,11 @@ function setupRotator(env) {
     const setW = (w) => box.style.setProperty('--rot-w', `${w.toFixed(2)}px`);
 
     function measure() {
-        const m = make('span', 'rot-measure');
-        box.appendChild(m);
-        widths = phrases.map((p) => { m.textContent = p; return m.offsetWidth + 1; });
-        m.remove();
+        // one forced layout for all phrases, not one per phrase
+        const ms = phrases.map((p) => make('span', 'rot-measure', p));
+        box.append(...ms);
+        widths = ms.map((m) => m.offsetWidth + 1);
+        ms.forEach((m) => m.remove());
     }
 
     // If the longest phrase would wrap the line but the shortest would not,
@@ -957,6 +977,7 @@ function setupTypewriter(env) {
 
     return {
         snap: () => finish(),
+        settleIn(el) { if (el.contains(pre)) finish(); },
         fx(on) { if (!on && !done) finish(); },
         layout() {
             measure();

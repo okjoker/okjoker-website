@@ -91,7 +91,7 @@ export default function init(ctx) {
     /* ---------------- state ---------------- */
 
     // geometry: absolute page Y / px, refreshed by measure() only
-    const geo = { vh: innerHeight, sections: [], heroTop: 0, heroH: 1, tlTop: 0, tlH: 1, nodes: [], links: new Map(), gap: -1 };
+    const geo = { vh: innerHeight, max: 1, pad: 0, sections: [], heroTop: 0, heroH: 1, tlTop: 0, tlH: 1, nodes: [], links: new Map(), gap: -1 };
     // last written values, so frames only touch what changed
     const st = { y: ctx.scroll.y, down: 0, up: 0, scrolled: null, hidden: false, active: null, heroP: -1, leaving: null, tlP: -1, progress: -1 };
     let terminalOpen = false;
@@ -163,7 +163,8 @@ export default function init(ctx) {
             gap = Math.max(0, Math.round(bottom + 16 - pad));
         }
 
-        Object.assign(geo, { vh, sections, heroTop, heroH, tlTop, tlH, nodes, links });
+        const padTop = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
+        Object.assign(geo, { vh, max, pad: padTop + gap, sections, heroTop, heroH, tlTop, tlH, nodes, links });
 
         // writes
         for (const t of ticks) {
@@ -220,13 +221,14 @@ export default function init(ctx) {
     function updateHeader(y) {
         const dy = y - st.y;
         st.y = y;
-        if (dy > 0) { st.down += dy; st.up = 0; } else if (dy < 0) { st.up -= dy; st.down = 0; }
+        const byVisitor = dragging || performance.now() < userScrollUntil;
+        // only the visitor's own travel counts, so a nav jump can't pre-load it
+        if (dy > 0) { st.down = byVisitor ? st.down + dy : 0; st.up = 0; } else if (dy < 0) { st.up -= dy; st.down = 0; }
         if (!motionOK() || terminalOpen || focusLock || y < HIDE_AFTER) setHidden(false);
         else if (st.up > SHOW_TRAVEL) setHidden(false);
         else if (st.down > HIDE_TRAVEL && vel > HIDE_SPEED) {
             const p = ctx.pointer;
             const pointerOnHeader = p.inside && p.type === 'mouse' && p.y < TOP_EDGE;
-            const byVisitor = dragging || performance.now() < userScrollUntil;
             if (byVisitor && !pointerOnHeader) setHidden(true);
         }
     }
@@ -546,15 +548,15 @@ export default function init(ctx) {
     // Tabbing can reach a link before its card has scrolled in: never leave
     // keyboard focus on something invisible.
     document.addEventListener('focusin', (e) => {
-        const el = e.target instanceof Element && e.target.closest('[data-reveal]');
-        if (!el || el.classList.contains('reveal-done')) return;
-        if (!el.classList.contains('is-in')) {
-            markIn(el, 0, true);
-            ctx.emit('reveal', { el, delay: 0 }); // the text module still runs its effect
-        } else {
-            el.classList.add('reveal-done');
+        let el = e.target instanceof Element ? e.target.closest('[data-reveal]') : null;
+        for (; el; el = el.parentElement && el.parentElement.closest('[data-reveal]')) {
+            if (el.classList.contains('reveal-done')) continue;
+            if (!el.classList.contains('is-in')) markIn(el, 0, true);
+            else el.classList.add('reveal-done');
+            waiting.delete(el);
+            // instant: the text module shows its final text, no decrypt
+            ctx.emit('reveal', { el, delay: 0, instant: true });
         }
-        waiting.delete(el);
     });
 
     // the visitor's own scrolling, as opposed to scripted or reflow scrolls
@@ -618,11 +620,49 @@ export default function init(ctx) {
     if (marquee && 'IntersectionObserver' in window) {
         new IntersectionObserver((entries) => {
             for (const e of entries) mVisible = e.isIntersecting;
-            if (mVisible) applyMarquee();
+            if (!mVisible) return;
+            // coming into view (rare, off the scroll path): revive a track whose
+            // CSS animation was replaced or somehow ran out
+            if (ctx.fx && rows.some((r) => !r.anim || r.anim.playState !== 'running')) acquireAnims();
+            applyMarquee();
         }, { rootMargin: '10% 0px' }).observe(marquee);
     }
 
-    window.addEventListener('resize', scheduleMeasure, { passive: true });
+    // Resizing (desktop <-> phone widths) reflows every section; keep the
+    // topmost visible section and the fraction read into it, not the raw y.
+    let resizeAnchor = null;
+    let resizeT = 0;
+    let resizeW = innerWidth;
+    function anchorAt(y) {
+        const s = geo.sections;
+        if (!s.length) return null;
+        const line = y + geo.pad;
+        let i = 0;
+        for (let k = 0; k < s.length; k++) if (s[k].top <= line + 1) i = k;
+        const end = i + 1 < s.length ? s[i + 1].top : s[i].top + Math.max(1, geo.max + geo.vh - s[i].top);
+        return { id: s[i].id, f: clamp((line - s[i].top) / Math.max(1, end - s[i].top), 0, 1), top: y <= 1, bottom: y >= geo.max - 2 };
+    }
+    function restoreAnchor() {
+        const a = resizeAnchor;
+        resizeAnchor = null;
+        if (!a || innerWidth === resizeW || performance.now() < userScrollUntil || dragging) { resizeW = innerWidth; return; }
+        resizeW = innerWidth;
+        measure();
+        const s = geo.sections;
+        const i = s.findIndex((x) => x.id === a.id);
+        if (i < 0) return;
+        const end = i + 1 < s.length ? s[i + 1].top : s[i].top + Math.max(1, geo.max + geo.vh - s[i].top);
+        let y = a.top ? 0 : a.bottom ? geo.max : s[i].top + a.f * (end - s[i].top) - geo.pad;
+        y = Math.round(clamp(y, 0, geo.max));
+        if (Math.abs(y - window.scrollY) > 2) window.scrollTo({ top: y, behavior: 'instant' });
+    }
+    window.addEventListener('resize', () => {
+        // geo and st.y still describe the page before this resize burst
+        if (!resizeAnchor) resizeAnchor = anchorAt(st.y);
+        clearTimeout(resizeT);
+        resizeT = setTimeout(restoreAnchor, 220);
+        scheduleMeasure();
+    }, { passive: true });
     window.addEventListener('load', scheduleMeasure);
     if ('ResizeObserver' in window) {
         const ro = new ResizeObserver(scheduleMeasure);
