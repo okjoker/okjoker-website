@@ -1,0 +1,293 @@
+/* ==========================================================================
+   css/fx/scroll.css — scroll choreography (owned by the scroll module)
+
+   Hooks set by js/fx/scroll.js
+     [data-reveal].is-in        revealed (one-shot); .reveal-done is added once
+                                its entrance has played (or was skipped)
+     --reveal-delay             per-element stagger, inline
+     html.reveal-armed          module running: the CSS failsafe is disarmed
+     .scroll-progress           top progress bar (created by JS)
+     .site-header.is-hidden     auto-hidden on a quick down-scroll
+     .hero.is-leaving, --hero-p hero scroll-out, 0..1
+     --scroll-anchor-gap        extra scroll-margin for anchors (0 unless the
+                                header is taller than html's scroll-padding-top)
+
+   Reveals are CSS animations, not transitions: they never clobber the
+   transitions others put on the same elements (hover states, tilt reset), and
+   when they end the element is simply back on its own resting style
+   (filter: none, clip-path: none, its own opacity) with nothing left behind.
+   ========================================================================== */
+
+/* --marquee-skew is only read by .marquee-row itself (site.css), so it need
+   not inherit: a per-frame change then restyles one row, not every item in it */
+@property --marquee-skew {
+    syntax: '<angle>';
+    inherits: false;
+    initial-value: 0deg;
+}
+
+:root {
+    --reveal-shift: 32px;
+    --reveal-blur: 10px;
+}
+
+@media (hover: none), (max-width: 640px) {
+    :root {
+        --reveal-shift: 24px;
+        --reveal-blur: 6px;
+    }
+}
+
+
+/* ---------- reveals ----------------------------------------------------------- */
+
+/* hidden until revealed — only when JS runs and fx is on */
+.js:not([data-fx="off"]) [data-reveal]:not(.is-in) {
+    opacity: 0;
+    translate: 0 var(--reveal-shift);
+    filter: blur(var(--reveal-blur));
+}
+
+.js:not([data-fx="off"]) [data-reveal="clip"]:not(.is-in) {
+    opacity: 1;
+    filter: none;
+    translate: 0 calc(var(--reveal-shift) / 2);
+    clip-path: inset(0 -100vmax 100% -100vmax);
+}
+
+/* failsafe: if the module never arms, show everything after 3s */
+.js:not(.reveal-armed) [data-reveal]:not(.is-in) {
+    animation: scroll-reveal-failsafe 0s 3s forwards;
+}
+
+@keyframes scroll-reveal-failsafe {
+    to { opacity: 1; translate: none; filter: none; clip-path: none; }
+}
+
+/* the entrance: blur + fade resolve fast, the rise settles long (expo-out).
+   The rise is additive so it rides on top of any resting translate (the hero
+   dossier's parallax) instead of replacing it. */
+.js:not([data-fx="off"]) [data-reveal].is-in:not(.reveal-done) {
+    animation:
+        scroll-reveal-fade 760ms var(--ease-out) var(--reveal-delay, 0ms) backwards,
+        scroll-reveal-rise 1100ms var(--ease-out) var(--reveal-delay, 0ms) backwards;
+    animation-composition: replace, add;
+}
+
+.js:not([data-fx="off"]) [data-reveal="clip"].is-in:not(.reveal-done) {
+    animation:
+        scroll-reveal-wipe 1100ms var(--ease-out) var(--reveal-delay, 0ms) backwards,
+        scroll-reveal-rise-half 1100ms var(--ease-out) var(--reveal-delay, 0ms) backwards;
+    animation-composition: replace, add;
+}
+
+/* no `to` frame: it lands on the element's own opacity and `filter: none` */
+@keyframes scroll-reveal-fade {
+    from { opacity: 0; filter: blur(var(--reveal-blur)); }
+}
+
+@keyframes scroll-reveal-rise {
+    from { translate: 0 var(--reveal-shift); }
+    to { translate: 0 0; }
+}
+
+@keyframes scroll-reveal-rise-half {
+    from { translate: 0 calc(var(--reveal-shift) / 2); }
+    to { translate: 0 0; }
+}
+
+/* top-down wipe; sides stay wide open so shadows aren't cut while it runs */
+@keyframes scroll-reveal-wipe {
+    from { clip-path: inset(0 -100vmax 100% -100vmax); }
+    to { clip-path: inset(-100vmax -100vmax 0 -100vmax); }
+}
+
+
+/* ---------- progress bar ------------------------------------------------------ */
+
+.scroll-progress {
+    --sp-b: var(--accent-2);
+    --sp-core: #fff;
+    --sp-glow: rgb(var(--accent-rgb) / .6);
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    z-index: var(--z-progress);
+    pointer-events: none;
+}
+
+html[data-theme="light"] .scroll-progress {
+    --sp-core: var(--accent-2);
+    --sp-glow: rgb(var(--accent-rgb) / .38);
+}
+
+html[data-alert="on"] .scroll-progress {
+    --sp-b: var(--warn);
+    --sp-glow: rgb(var(--alert-rgb) / .75);
+}
+
+.scroll-progress-fill {
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 50%;
+    transform: scaleX(var(--scroll-p, 0));
+    background: linear-gradient(90deg, rgb(var(--accent-rgb) / .85), var(--sp-b));
+    box-shadow: 0 0 12px var(--sp-glow), 0 1px 3px var(--sp-glow);
+}
+
+/* the bright leading edge rides on its own layer so it isn't squashed by scaleX */
+.scroll-progress-head {
+    position: absolute;
+    inset: 0;
+    transform: translateX(calc((var(--scroll-p, 0) - 1) * 100%));
+    opacity: min(1, calc(var(--scroll-p, 0) * 60));
+}
+
+.scroll-progress-head::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: clamp(60px, 14vw, 200px);
+    height: 100%;
+    background: linear-gradient(90deg, transparent, var(--sp-core));
+    opacity: .85;
+}
+
+.scroll-progress-head::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: -3px;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border-radius: 50%;
+    background: var(--sp-core);
+    box-shadow: 0 0 6px 1px var(--sp-b), 0 0 18px 5px var(--sp-glow);
+}
+
+/* one notch per section, placed where that section becomes active */
+.scroll-progress-tick {
+    position: absolute;
+    top: 0;
+    left: calc(var(--at, 0) * 100%);
+    width: 1px;
+    height: 5px;
+    background: rgb(var(--accent-rgb) / .3);
+    transition:
+        height var(--dur-3) var(--ease-out),
+        background-color var(--dur-3) var(--ease-out),
+        box-shadow var(--dur-3) var(--ease-out);
+}
+
+.scroll-progress-tick.is-on {
+    height: 8px;
+    background: var(--sp-b);
+    box-shadow: 0 0 8px var(--sp-glow);
+}
+
+@supports (animation-timeline: scroll()) {
+    .scroll-progress-fill,
+    .scroll-progress-head {
+        animation-duration: auto;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: scroll(root block);
+    }
+
+    .scroll-progress-fill { animation-name: scroll-progress-fill; }
+    .scroll-progress-head { animation-name: scroll-progress-head; }
+}
+
+@keyframes scroll-progress-fill {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+}
+
+@keyframes scroll-progress-head {
+    0% { transform: translateX(-100%); opacity: 0; }
+    2% { opacity: 1; }
+    100% { transform: translateX(0); opacity: 1; }
+}
+
+
+/* ---------- header hide / show ------------------------------------------------- */
+/* .site-header is the fixed rail; the stylist animates the pill (.nav-shell). */
+
+.site-header {
+    transition: translate 560ms var(--ease-out);
+}
+
+.site-header.is-hidden {
+    translate: 0 calc(-100% - var(--site-top, 0px) - 32px);
+    transition-duration: 480ms;
+    transition-timing-function: var(--ease-in-out);
+}
+
+html[data-fx="off"] .site-header.is-hidden {
+    translate: none;
+}
+
+
+/* ---------- hero scroll-out (depth) --------------------------------------------- */
+/* Far layer: the copy lags the scroll, shrinks toward its baseline and fades.
+   Near layer: the dossier outruns the scroll. Translate only on the dossier
+   (never opacity/filter: it's glass, see the backdrop-filter note in SPEC). */
+
+.hero.is-leaving .hero-copy {
+    transform-origin: 0 100%;
+    transform:
+        translate3d(0, calc(var(--hero-p, 0) * 22vh), 0)
+        scale(calc(1 - var(--hero-p, 0) * .08));
+    opacity: calc(1 - var(--hero-p, 0) * 1.6);
+    will-change: transform, opacity;
+}
+
+.hero.is-leaving .hero-dossier.is-in {
+    translate: 0 calc(var(--hero-p, 0) * -14vh);
+}
+
+/* a focused link or button never sits in a faded, shifted column */
+.hero.is-leaving .hero-copy:focus-within,
+html[data-fx] .hero.is-leaving .hero-copy:focus-within {
+    transform: none;
+    opacity: 1;
+}
+
+@media (max-width: 860px) {
+    .hero.is-leaving .hero-copy {
+        transform:
+            translate3d(0, calc(var(--hero-p, 0) * 9vh), 0)
+            scale(calc(1 - var(--hero-p, 0) * .05));
+    }
+
+    .hero.is-leaving .hero-dossier.is-in {
+        translate: 0 calc(var(--hero-p, 0) * -6vh);
+    }
+}
+
+html[data-fx="off"] .hero.is-leaving .hero-copy {
+    transform: none;
+    opacity: 1;
+    will-change: auto;
+}
+
+html[data-fx="off"] .hero.is-leaving .hero-dossier {
+    translate: none;
+}
+
+
+/* ---------- anchors ------------------------------------------------------------ */
+
+section[id],
+footer[id] {
+    scroll-margin-top: var(--scroll-anchor-gap, 0px);
+}
+
+
+@media print {
+    .scroll-progress { display: none; }
+}

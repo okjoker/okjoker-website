@@ -1,0 +1,335 @@
+/* ==========================================================================
+   css/fx/text.css — kinetic typography (driven by js/fx/text.js)
+
+   "Hidden until animated" states apply only under html.js (with a 3s failsafe
+   for when the module never runs) or html[data-text] (module running), and
+   never under html[data-fx="off"]. Keyframes are prefixed text-.
+   ========================================================================== */
+
+/* ---------- 1. decrypt overlay: [data-scramble] ---------------------------- */
+
+.tx-host { position: relative; }
+
+/* the real text keeps its place (and stays selectable / readable by AT); it is
+   only made invisible while the aria-hidden glyph overlay plays on top of it */
+html[data-text]:not([data-fx="off"]) [data-scramble]:not(.tx-done) > .tx-src {
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    text-shadow: none;
+}
+
+.tx-noise {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    overflow: visible;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.tx-g {
+    position: absolute;
+    display: block;
+    margin: 0;
+    padding: 0;
+    white-space: pre;
+    text-align: center;
+    text-indent: 0;
+    -webkit-text-fill-color: currentColor;
+    transition: color .5s var(--ease-out), text-shadow .5s var(--ease-out), opacity .3s linear;
+}
+
+/* resolved glyphs sit exactly where the real character is */
+.tx-g.is-res { text-align: left; }
+
+.tx-g.is-noise {
+    color: rgb(var(--accent-rgb) / .95);
+    text-shadow: 0 0 .55em rgb(var(--accent-rgb) / .6);
+    transition: none;
+}
+
+.tx-g.is-dim { opacity: .4; }
+
+:root[data-theme="light"] .tx-g.is-noise { text-shadow: none; }
+
+html[data-fx="off"] .tx-noise { display: none; }
+
+
+/* ---------- 2. hero name: [data-split] ------------------------------------- */
+
+/* before text.js has split it, keep the name hidden so the intro never starts
+   from a flash of finished letters (3s failsafe if the module never runs) */
+html.js:not([data-fx="off"]) .hero-name[data-split]:not(.tx-split) {
+    opacity: 0;
+    animation: text-failsafe 0s 3s forwards;
+}
+
+@keyframes text-failsafe { to { opacity: 1; } }
+
+/* copy/paste takes the visible letters, not the screen-reader copy */
+.hero-name .tx-sr { user-select: none; -webkit-user-select: none; }
+
+.hero-name .hn {
+    display: block;
+    font-size: calc(1em * var(--fit, 1));
+}
+
+.hero-name .hn.tx-1l { white-space: nowrap; }
+
+.hero-name .word {
+    display: inline-block;
+    white-space: nowrap;
+}
+
+.hero-name .hn.tx-2l .word { display: block; }
+
+.hero-name .char {
+    display: inline-block;
+    position: relative;
+    transform-origin: 50% 85%;
+}
+
+html[data-text]:not([data-fx="off"]) .hero-name:not(.tx-in) .char { opacity: 0; }
+
+/* proximity breathing (fine pointer + fx on): --p 0..1 set per letter by JS */
+.hero-name.tx-breathe .char {
+    font-weight: calc(580 + 120 * var(--p, 0));
+    font-stretch: calc(89% + 11% * var(--p, 0));
+    font-variation-settings: normal;
+    color: color-mix(in oklab, currentColor, var(--accent) calc(var(--p, 0) * 55%));
+    text-shadow:
+        0 0 .28em rgb(var(--accent-rgb) / calc(.22 + var(--p, 0) * .45)),
+        0 0 .9em rgb(var(--accent-rgb) / calc(.1 + var(--p, 0) * .3));
+}
+
+:root[data-theme="light"] .hero-name.tx-breathe .char {
+    color: color-mix(in oklab, currentColor, var(--accent) calc(var(--p, 0) * 70%));
+    text-shadow: 0 0 .35em rgb(var(--accent-rgb) / calc(var(--p, 0) * .28));
+}
+
+/* a letter showing a noise glyph (intro flicker, alert glitch): the real
+   letter keeps the layout, the glyph is drawn centred on top */
+.hero-name .char.is-noise {
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    text-shadow: none;
+}
+
+.hero-name .char.is-noise::after {
+    content: attr(data-g);
+    position: absolute;
+    left: 50%;
+    top: 0;
+    translate: -50% 0;
+    color: var(--accent);
+    -webkit-text-fill-color: var(--accent);
+    text-shadow: 0 0 .3em rgb(var(--accent-rgb) / .7);
+    pointer-events: none;
+}
+
+/* glitch (~230ms; --gk = strength, 2+ in red alert) */
+.hero-name.tx-glitch .hn {
+    animation: text-jolt var(--gdur, 230ms) steps(1, end) both;
+}
+
+.hero-name.tx-glitch .char {
+    animation: text-rgb var(--gdur, 230ms) steps(1, end) both;
+}
+
+.hero-name.tx-glitch .char.tx-jit {
+    animation:
+        text-rgb var(--gdur, 230ms) steps(1, end) both,
+        text-jit var(--gdur, 230ms) steps(1, end) both;
+}
+
+.hero-name .char.tx-jit::before {
+    content: attr(data-c);
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: var(--accent-2);
+    -webkit-text-fill-color: var(--accent-2);
+    text-shadow: none;
+    pointer-events: none;
+    animation: text-slice var(--gdur, 230ms) steps(1, end) both;
+}
+
+@keyframes text-rgb {
+    0%   { text-shadow: calc(var(--gk, 1) * -.035em) 0 rgb(var(--accent-rgb) / .9), calc(var(--gk, 1) * .03em) 0 rgb(var(--accent-2-rgb) / .9); }
+    25%  { text-shadow: calc(var(--gk, 1) * .025em) 0 rgb(var(--accent-rgb) / .85), calc(var(--gk, 1) * -.02em) 0 rgb(var(--accent-2-rgb) / .85); }
+    50%  { text-shadow: calc(var(--gk, 1) * -.05em) 0 rgb(var(--accent-rgb) / .8), calc(var(--gk, 1) * .045em) 0 rgb(var(--accent-2-rgb) / .8); }
+    75%  { text-shadow: calc(var(--gk, 1) * .012em) 0 rgb(var(--accent-rgb) / .7), calc(var(--gk, 1) * -.012em) 0 rgb(var(--accent-2-rgb) / .7); }
+    100% { text-shadow: none; }
+}
+
+@keyframes text-jit {
+    0%   { translate: calc(var(--gk, 1) * -.03em) calc(var(--gk, 1) * .01em); }
+    20%  { translate: calc(var(--gk, 1) * .025em) calc(var(--gk, 1) * -.015em); }
+    45%  { translate: calc(var(--gk, 1) * -.015em) 0; }
+    70%  { translate: calc(var(--gk, 1) * .04em) calc(var(--gk, 1) * .008em); }
+    100% { translate: 0 0; }
+}
+
+@keyframes text-slice {
+    0%   { clip-path: inset(12% 0 62% 0); translate: calc(var(--gk, 1) * .06em) 0; }
+    25%  { clip-path: inset(58% 0 14% 0); translate: calc(var(--gk, 1) * -.05em) 0; }
+    50%  { clip-path: inset(34% 0 42% 0); translate: calc(var(--gk, 1) * .08em) 0; }
+    75%  { clip-path: inset(72% 0 6% 0); translate: calc(var(--gk, 1) * -.035em) 0; }
+    100% { clip-path: inset(50% 0 50% 0); translate: 0 0; }
+}
+
+@keyframes text-jolt {
+    0%   { translate: calc(var(--gk, 1) * -.012em) 0; }
+    35%  { translate: calc(var(--gk, 1) * .018em) 0; }
+    65%  { translate: calc(var(--gk, 1) * -.006em) 0; }
+    100% { translate: 0 0; }
+}
+
+html[data-fx="off"] .hero-name .hn,
+html[data-fx="off"] .hero-name .char {
+    animation: none !important;
+    translate: none;
+}
+
+html[data-fx="off"] .hero-name .char::before,
+html[data-fx="off"] .hero-name .char::after { content: none; }
+
+
+/* ---------- 3. role rotator: [data-rotate] --------------------------------- */
+
+.hero-rotator .rot {
+    position: relative;
+    display: inline-block;
+    vertical-align: baseline;
+    white-space: nowrap;
+}
+
+/* --rot-w = visible text width (px), eased by JS between phrases; the box
+   keeps room for the caret so it never pokes out of the line */
+.hero-rotator.rot-ready .rot { width: calc(var(--rot-w, 0px) + .95em); }
+
+.hero-rotator .rot-text {
+    display: block;
+    white-space: pre;
+    clip-path: inset(-.45em calc(100% - var(--rot-w, 100%)) -.45em -.45em);
+}
+
+.hero-rotator .rot-text .rn {
+    color: rgb(var(--accent-rgb) / .9);
+    text-shadow: 0 0 .6em rgb(var(--accent-rgb) / .5);
+}
+
+.hero-rotator .rot-caret {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: .58em;
+    height: 1.15em;
+    margin-top: -.6em;
+    translate: calc(var(--rot-w, 0px) + .18em) 0;
+    border-radius: 1px;
+    background: currentColor;
+    box-shadow: 0 0 .7em currentColor;
+    opacity: .9;
+    animation: text-blink 1.06s steps(1, end) infinite;
+}
+
+.hero-rotator .rot.is-typing .rot-caret { animation: none; }
+
+.hero-rotator.rot-own-line {
+    display: block;
+    flex-basis: 100%;
+}
+
+.rot-measure {
+    position: absolute;
+    left: 0;
+    top: 0;
+    visibility: hidden;
+    white-space: pre;
+    pointer-events: none;
+}
+
+html[data-fx="off"] .hero-rotator .rot-caret {
+    animation: none;
+    opacity: .55;
+}
+
+@keyframes text-blink { 50% { opacity: 0; } }
+
+
+/* ---------- 4. typewriter: [data-typewriter] ------------------------------- */
+
+/* lines become boxes so clip-path reveals them cleanly (same layout as inline) */
+html.js [data-typewriter] .line { display: inline-block; }
+
+html.js:not([data-fx="off"]) [data-typewriter]:not(.tw-done) .line {
+    clip-path: inset(0 100% 0 0);
+    animation: text-tw-failsafe 0s 3s forwards;
+}
+
+html[data-text] [data-typewriter].tw-armed:not(.tw-done) .line { animation: none; }
+
+@keyframes text-tw-failsafe { to { clip-path: none; } }
+
+.tw-host { position: relative; }
+
+.tw-caret {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: .62em;
+    height: 1.2em;
+    margin-top: calc((var(--tw-h, 1.75em) - 1.2em) / 2);
+    margin-left: .14em;
+    translate: var(--tw-x, 0px) var(--tw-y, 0px);
+    border-radius: 1px;
+    background: var(--accent);
+    box-shadow: 0 0 .55em rgb(var(--accent-rgb) / .45);
+    opacity: .85;
+    pointer-events: none;
+    animation: text-blink 1.06s steps(1, end) infinite;
+}
+
+.tw-typing .tw-caret { animation: none; }
+
+html[data-fx="off"] .tw-caret {
+    animation: none;
+    opacity: .5;
+}
+
+
+/* ---------- 5. print: final text only -------------------------------------- */
+
+@media print {
+    .tx-noise, .tw-caret, .rot-caret { display: none !important; }
+    [data-scramble] > .tx-src { color: inherit !important; -webkit-text-fill-color: currentColor !important; }
+    .hero-name .char, [data-typewriter] .line { opacity: 1 !important; clip-path: none !important; }
+    /* mid-intro / mid-glitch letters: !important also beats running animations */
+    .hero-name .hn, .hero-name .char {
+        animation: none !important;
+        transform: none !important;
+        translate: none !important;
+        filter: none !important;
+        text-shadow: none !important;
+    }
+    /* the rotator may be mid-scramble (its glyphs are real text in .rot-text,
+       and page.pdf() fires no beforeprint): print the clean phrase list that
+       screen readers get instead of the animated box */
+    .hero-rotator .rot { display: none !important; }
+    .hero-rotator > .sr-only {
+        position: static !important;
+        width: auto;
+        height: auto;
+        margin: 0;
+        overflow: visible;
+        clip: auto;
+        white-space: normal;
+    }
+    /* a letter caught mid-glitch / mid-flicker prints as itself */
+    .hero-name .char.is-noise { color: inherit !important; -webkit-text-fill-color: currentColor !important; }
+    .hero-name .char::before, .hero-name .char::after { content: none !important; }
+}

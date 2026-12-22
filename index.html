@@ -2,323 +2,374 @@
 <html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#06080a">
     <title>okjoker - cybersecurity professional</title>
+    <meta name="description" content="Jaxon Bruns (okjoker), cybersecurity analyst: SIEM/SOAR, detection engineering, automation and cloud security.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="jaxon bruns // okjoker.win">
+    <meta property="og:description" content="Cybersecurity analyst: detections, SOAR playbooks, automation and cloud security.">
+    <meta property="og:url" content="https://okjoker.win/">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <script>
-        // Dark by default; only switch if the visitor picked light before.
-        try { if (localStorage.getItem('theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
+        // Runs before first paint. Sets the flags every stylesheet keys off:
+        //   .js            -> JS is running, so "hidden until animated in" styles are safe
+        //   data-theme     -> dark by default; light only if the visitor picked it before
+        //   data-fx        -> motion effects on/off (saved choice, else follows reduced-motion)
+        //   data-boot      -> play the boot sequence (first visit this session, motion allowed)
+        (function () {
+            var d = document.documentElement, theme = null, fx = null, booted = null;
+            d.classList.add('js');
+            try {
+                theme = localStorage.getItem('theme');
+                fx = localStorage.getItem('fx');
+                booted = sessionStorage.getItem('okj-booted');
+            } catch (e) {}
+            if (theme === 'light') d.dataset.theme = 'light';
+            var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            d.dataset.fx = (fx === 'on' || fx === 'off') ? fx : (reduce ? 'off' : 'on');
+            if (d.dataset.fx === 'on' && !reduce && !booted && !/[?&]noboot\b/.test(location.search)) d.dataset.boot = 'on';
+        })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg: #121416;
-            --bg-alt: #181b1e;
-            --text: #d9dcdf;
-            --muted: #8b9198;
-            --heading: #f2f3f4;
-            --accent: #7fc8a9;
-            --rule: #2a2e33;
-            --mono: 'IBM Plex Mono', ui-monospace, monospace;
-            --sans: 'IBM Plex Sans', system-ui, sans-serif;
-        }
-
-        :root[data-theme="light"] {
-            --bg: #fbfaf7;
-            --bg-alt: #f2f0eb;
-            --text: #2b2d30;
-            --muted: #6a6f75;
-            --heading: #111315;
-            --accent: #2c7a5b;
-            --rule: #dcd9d2;
-        }
-
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-
-        html { scroll-behavior: smooth; }
-
-        body {
-            font-family: var(--sans);
-            font-size: 16px;
-            line-height: 1.65;
-            color: var(--text);
-            background: var(--bg);
-        }
-
-        a { color: var(--accent); text-decoration: none; }
-        a:hover { text-decoration: underline; }
-
-        .wrap { max-width: 760px; margin: 0 auto; padding: 0 20px; }
-
-        header {
-            position: sticky;
-            top: 0;
-            z-index: 10;
-            background: var(--bg);
-            border-bottom: 1px solid var(--rule);
-        }
-        header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 14px; padding-bottom: 14px; }
-        header .name { font-family: var(--mono); font-weight: 500; color: var(--heading); }
-        nav { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.9rem; }
-        nav a { color: var(--muted); }
-        nav a:hover { color: var(--heading); text-decoration: none; }
-
-        #theme-toggle {
-            font: inherit;
-            font-family: var(--mono);
-            font-size: 0.8rem;
-            color: var(--muted);
-            background: none;
-            border: 1px solid var(--rule);
-            border-radius: 4px;
-            padding: 2px 8px;
-            cursor: pointer;
-        }
-        #theme-toggle:hover { color: var(--heading); }
-
-        .intro { padding: 72px 0 48px; }
-        .intro h1 { font-size: 2rem; font-weight: 600; color: var(--heading); margin-bottom: 1rem; }
-        .intro p { color: var(--text); margin-bottom: 1rem; }
-        .intro .links { font-family: var(--mono); font-size: 0.9rem; }
-        .intro .links a { margin-right: 1.25rem; }
-
-        section { padding: 40px 0; border-top: 1px solid var(--rule); }
-
-        h2 {
-            font-family: var(--mono);
-            font-size: 0.85rem;
-            font-weight: 500;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-            color: var(--muted);
-            margin-bottom: 1.5rem;
-        }
-
-        .entry { margin-bottom: 2rem; }
-        .entry:last-child { margin-bottom: 0; }
-        .entry-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
-        .entry h3 { font-size: 1.05rem; font-weight: 600; color: var(--heading); }
-        .entry .when { font-family: var(--mono); font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
-        .entry .sub { color: var(--muted); font-size: 0.95rem; margin-bottom: 0.5rem; }
-        .entry p { margin-bottom: 0.5rem; }
-        .entry ul { padding-left: 1.1rem; }
-        .entry li { margin-bottom: 0.35rem; }
-        .entry li::marker { color: var(--muted); }
-
-        h4 { font-size: 0.95rem; font-weight: 600; color: var(--heading); margin: 1.1rem 0 0.35rem; }
-
-        .tools { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); }
-
-        footer { border-top: 1px solid var(--rule); padding: 32px 0 48px; font-size: 0.9rem; color: var(--muted); }
-
-        @media (max-width: 600px) {
-            header .wrap { flex-direction: column; align-items: flex-start; gap: 0.5rem; }
-            .intro { padding: 48px 0 32px; }
-            .intro h1 { font-size: 1.6rem; }
-        }
-    </style>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wdth,wght@85..100,100..700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/core.css">
+    <link rel="stylesheet" href="css/site.css">
+    <link rel="stylesheet" href="css/fx/boot.css">
+    <link rel="stylesheet" href="css/fx/text.css">
+    <link rel="stylesheet" href="css/fx/scroll.css">
+    <link rel="stylesheet" href="css/fx/cards.css">
+    <link rel="stylesheet" href="css/fx/cursor.css">
+    <link rel="stylesheet" href="css/fx/hud.css">
+    <link rel="stylesheet" href="css/fx/terminal.css">
+    <script type="module" src="js/main.js"></script>
 </head>
 <body>
 
-    <header>
-        <div class="wrap">
-            <span class="name">okjoker.win</span>
-            <nav>
-                <a href="#work">Work</a>
-                <a href="#projects">Projects</a>
-                <a href="#education">Education</a>
-                <a href="#contact">Contact</a>
-                <button id="theme-toggle" type="button" aria-label="Switch color theme">light</button>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <!-- boot sequence overlay: shown by CSS when html[data-boot]; filled + dismissed by js/fx/boot.js -->
+    <div id="boot" aria-hidden="true">
+        <div class="boot-inner">
+            <pre class="boot-log"></pre>
+        </div>
+    </div>
+
+    <!-- dynamic background layers -->
+    <canvas id="fx-shader" class="fx-layer" aria-hidden="true"></canvas>
+    <canvas id="fx-network" class="fx-layer" aria-hidden="true"></canvas>
+
+    <header class="site-header" id="site-header">
+        <div class="nav-shell">
+            <a class="brand" href="#top" data-magnetic>
+                <span class="brand-mark" aria-hidden="true">&gt;_</span>
+                <span class="brand-name">okjoker<span class="brand-tld">.win</span></span>
+            </a>
+            <nav class="nav" aria-label="Sections">
+                <span class="nav-indicator" aria-hidden="true"></span>
+                <a href="#work" data-nav="work">Work</a>
+                <a href="#projects" data-nav="projects">Projects</a>
+                <a href="#education" data-nav="education">Education</a>
+                <a href="#contact" data-nav="contact">Contact</a>
             </nav>
+            <div class="nav-controls">
+                <button id="fx-toggle" class="chip" type="button" aria-pressed="true" title="Turn motion effects on or off">fx<span class="sr-only"> motion effects</span> <span class="fx-state" aria-hidden="true">on</span></button>
+                <button id="theme-toggle" class="chip" type="button" aria-label="Switch to light theme">light</button>
+            </div>
         </div>
     </header>
 
-    <main class="wrap">
+    <main id="main" tabindex="-1">
 
-        <div class="intro" id="top">
-            <h1>jaxon bruns</h1>
-            <p>I'm on the security team at Werner Enterprises, where most of my time goes into SIEM/SOAR, Automation work, and Cloud Security. I write detections, build SOAR playbooks, and monitor cloud infrastructure</p>
-            <p>I studied cybersecurity at the University of Nebraska Omaha, with a concentration in cyber operations and cyber defense.</p>
-            <p class="links">
-                <a href="mailto:ijaxrox@gmail.com">email</a>
-                <a href="https://www.linkedin.com/in/jaxonbruns/">linkedin</a>
-                <a href="https://github.com/okjoker">github</a>
-            </p>
+        <section class="hero" id="top" aria-labelledby="hero-name">
+            <div class="hero-inner">
+                <div class="hero-copy">
+                    <p class="hero-kicker" data-reveal data-scramble>// whoami</p>
+                    <h1 class="hero-name" id="hero-name" data-split>jaxon bruns</h1>
+                    <p class="hero-role" data-reveal>
+                        <span class="hero-role-title">Cybersecurity Analyst @ Werner Enterprises</span>
+                        <span class="hero-role-sep" aria-hidden="true">//</span>
+                        <span class="hero-rotator" data-rotate="writes detections|builds SOAR playbooks|automates with Python|monitors cloud infrastructure|responds to incidents">writes detections</span>
+                    </p>
+                    <div class="hero-bio" data-reveal>
+                        <p>I'm on the security team at Werner Enterprises, where most of my time goes into SIEM/SOAR, Automation work, and Cloud Security. I write detections, build SOAR playbooks, and monitor cloud infrastructure</p>
+                        <p>I studied cybersecurity at the University of Nebraska Omaha, with a concentration in cyber operations and cyber defense.</p>
+                    </div>
+                    <p class="hero-links" data-reveal>
+                        <a class="btn btn-primary" href="mailto:jaxon@okjoker.win" data-magnetic>email</a>
+                        <a class="btn" href="https://www.linkedin.com/in/jaxonbruns/" data-magnetic>linkedin</a>
+                        <a class="btn" href="https://github.com/okjoker" data-magnetic>github</a>
+                    </p>
+                </div>
+
+                <!-- decorative recap of the page; hidden from screen readers because it repeats content -->
+                <aside class="hero-dossier card" data-reveal data-tilt aria-hidden="true">
+                    <div class="window-bar">
+                        <span class="window-dot"></span><span class="window-dot"></span><span class="window-dot"></span>
+                        <span class="window-title">~/profile.yml</span>
+                    </div>
+<pre class="dossier-code" data-typewriter><code><span class="line"><span class="k">name</span><span class="p">:</span>    <span class="s">jaxon bruns</span></span>
+<span class="line"><span class="k">handle</span><span class="p">:</span>  <span class="s">okjoker</span></span>
+<span class="line"><span class="k">role</span><span class="p">:</span>    <span class="s">cybersecurity analyst</span></span>
+<span class="line"><span class="k">team</span><span class="p">:</span>    <span class="s">security @ werner enterprises</span></span>
+<span class="line"><span class="k">focus</span><span class="p">:</span>   <span class="p">[</span><span class="s">siem</span><span class="p">,</span> <span class="s">soar</span><span class="p">,</span> <span class="s">detections</span><span class="p">,</span> <span class="s">cloud</span><span class="p">]</span></span>
+<span class="line"><span class="k">certs</span><span class="p">:</span>   <span class="p">[</span><span class="s">security+</span><span class="p">,</span> <span class="s">az-900</span><span class="p">]</span></span>
+<span class="line"><span class="k">edu</span><span class="p">:</span>     <span class="s">b.s. cybersecurity, uno</span></span>
+<span class="line"><span class="k">status</span><span class="p">:</span>  <span class="ok">&#9679; monitoring</span></span></code></pre>
+                </aside>
+            </div>
+
+            <a class="scroll-cue" href="#work" aria-label="Scroll to work"><span class="scroll-cue-line" aria-hidden="true"></span><span class="scroll-cue-label" aria-hidden="true">scroll</span></a>
+        </section>
+
+        <!-- tool ticker; each track is duplicated so the CSS loop is seamless -->
+        <div class="marquee" aria-hidden="true">
+            <div class="marquee-row" data-direction="left">
+                <div class="marquee-track">
+                    <span>YARA-L</span><span>UDM</span><span>Google SecOps</span><span>SOAR playbooks</span><span>Python</span><span>Chronicle API</span><span>gcloud</span><span>Cloudflare</span><span>CSPM</span><span>Incident Response</span><span>PhishER</span><span>DLP</span>
+                    <span>YARA-L</span><span>UDM</span><span>Google SecOps</span><span>SOAR playbooks</span><span>Python</span><span>Chronicle API</span><span>gcloud</span><span>Cloudflare</span><span>CSPM</span><span>Incident Response</span><span>PhishER</span><span>DLP</span>
+                </div>
+            </div>
+            <div class="marquee-row" data-direction="right">
+                <div class="marquee-track">
+                    <span>Detection Engineering</span><span>MITRE ATT&amp;CK</span><span>Ollama</span><span>Pinecone</span><span>Cuckoo3</span><span>KVM/QEMU</span><span>VMware</span><span>Security+</span><span>AZ-900</span><span>GitHub Actions</span><span>Firebase</span><span>WebGL</span>
+                    <span>Detection Engineering</span><span>MITRE ATT&amp;CK</span><span>Ollama</span><span>Pinecone</span><span>Cuckoo3</span><span>KVM/QEMU</span><span>VMware</span><span>Security+</span><span>AZ-900</span><span>GitHub Actions</span><span>Firebase</span><span>WebGL</span>
+                </div>
+            </div>
         </div>
 
-        <section id="work">
-            <h2>Work</h2>
+        <section class="section" id="work" aria-labelledby="work-title">
+            <header class="section-head" data-reveal>
+                <span class="section-index" aria-hidden="true">01</span>
+                <h2 id="work-title" data-scramble>Work</h2>
+                <span class="section-tag" aria-hidden="true">~/work.log</span>
+            </header>
 
-            <div class="entry">
-                <div class="entry-head">
-                    <h3>Cybersecurity Analyst, Werner Enterprises</h3>
-                    <span class="when">May 2026 – present</span>
-                </div>
-                <p class="sub">Full-time since May 2026. Started on the team as a Cybersecurity Analyst Intern, Aug 2025 – May 2026.</p>
+            <ol class="timeline" role="list">
+                <li class="timeline-item">
+                    <span class="timeline-node" aria-hidden="true"></span>
+                    <article class="entry card card-xl" data-reveal data-tilt>
+                        <div class="entry-head">
+                            <h3>Cybersecurity Analyst, Werner Enterprises</h3>
+                            <span class="when">May 2026 – present</span>
+                        </div>
+                        <p class="sub">Full-time since May 2026. Started on the team as a Cybersecurity Analyst Intern, Aug 2025 – May 2026.</p>
 
-                <h4>Google SecOps</h4>
-                <ul>
-                    <li><strong>Detections.</strong> I write YARA-L rules against UDM data. One example: I noticed a service account being renamed and reused in a way that didn't look right, traced the app_add and app_remove events back to the same UUIDs, and wrote rules to catch admins targeting their own accounts and unauthorized username changes.</li>
-                    <li><strong>Playbooks.</strong> I build SOAR playbooks that pull context and take action in other systems through their APIs and webhooks, so analysts don't have to do the same lookups by hand on every case.</li>
-                </ul>
+                        <div class="capabilities">
+                            <div class="capability capability-wide" data-reveal>
+                                <h4>Google SecOps</h4>
+                                <ul>
+                                    <li><strong>Detections.</strong> I write YARA-L rules against UDM data. One example: I noticed a service account being renamed and reused in a way that didn't look right, traced the app_add and app_remove events back to the same UUIDs, and wrote rules to catch admins targeting their own accounts and unauthorized username changes.</li>
+                                    <li><strong>Playbooks.</strong> I build SOAR playbooks that pull context and take action in other systems through their APIs and webhooks, so analysts don't have to do the same lookups by hand on every case.</li>
+                                </ul>
+                            </div>
 
-                <h4>Cloud Security Posture Management</h4>
-                <ul>
-                    <li>I review cloud posture findings, figure out which ones actually matter, and work with the owners to get misconfigurations fixed.</li>
-                </ul>
+                            <div class="capability" data-reveal>
+                                <h4>Cloud Security Posture Management</h4>
+                                <ul>
+                                    <li>I review cloud posture findings, figure out which ones actually matter, and work with the owners to get misconfigurations fixed.</li>
+                                </ul>
+                            </div>
 
-                <h4>Incident Response</h4>
-                <ul>
-                    <li>I take part in incident response, from the first alert through investigating what happened, scoping what was affected, and containing it.</li>
-                </ul>
+                            <div class="capability" data-reveal>
+                                <h4>Incident Response</h4>
+                                <ul>
+                                    <li>I take part in incident response, from the first alert through investigating what happened, scoping what was affected, and containing it.</li>
+                                </ul>
+                            </div>
 
-                <h4>Day-to-day SOC work</h4>
-                <ul>
-                    <li>Triage of user-reported phishing in PhishER, including pulling apart suspicious attachments.</li>
-                    <li>Responding to DLP alerts.</li>
-                    <li>Case handling in SecOps SOAR.</li>
-                </ul>
+                            <div class="capability" data-reveal>
+                                <h4>Day-to-day SOC work</h4>
+                                <ul>
+                                    <li>Triage of user-reported phishing in PhishER, including pulling apart suspicious attachments.</li>
+                                    <li>Responding to DLP alerts.</li>
+                                    <li>Case handling in SecOps SOAR.</li>
+                                </ul>
+                            </div>
 
-                <h4>Python scripting</h4>
-                <ul>
-                    <li>I write Python scripts that work with the Chronicle API, the gcloud API, the Cloudflare API, and others to automate tasks we'd otherwise do by hand.</li>
-                </ul>
-            </div>
+                            <div class="capability" data-reveal>
+                                <h4>Python scripting</h4>
+                                <ul>
+                                    <li>I write Python scripts that work with the Chronicle API, the gcloud API, the Cloudflare API, and others to automate tasks we'd otherwise do by hand.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </article>
+                </li>
 
-            <div class="entry">
-                <div class="entry-head">
-                    <h3>Scrum Master Intern, Werner Enterprises</h3>
-                    <span class="when">May 2025 – Aug 2025</span>
-                </div>
-                <ul>
-                    <li>Ran standups and other ceremonies for Salesforce, InfoSec, and Networking teams.</li>
-                    <li>Helped plan the company's third PI Planning session of 2025.</li>
-                    <li>Built a few AI-assisted workflows to cut down on repetitive team admin.</li>
-                </ul>
-            </div>
+                <li class="timeline-item">
+                    <span class="timeline-node" aria-hidden="true"></span>
+                    <article class="entry card" data-reveal data-tilt>
+                        <div class="entry-head">
+                            <h3>Scrum Master Intern, Werner Enterprises</h3>
+                            <span class="when">May 2025 – Aug 2025</span>
+                        </div>
+                        <ul>
+                            <li>Ran standups and other ceremonies for Salesforce, InfoSec, and Networking teams.</li>
+                            <li>Helped plan the company's third PI Planning session of 2025.</li>
+                            <li>Built a few AI-assisted workflows to cut down on repetitive team admin.</li>
+                        </ul>
+                    </article>
+                </li>
 
-            <div class="entry">
-                <div class="entry-head">
-                    <h3>IT Intern, Pierre's TechHeads Inc (Offutt AFB)</h3>
-                    <span class="when">2024 – 2025</span>
-                </div>
-                <ul>
-                    <li>Hardware and software troubleshooting and repair.</li>
-                    <li>Set up small networks and built a few websites for clients.</li>
-                </ul>
-            </div>
+                <li class="timeline-item">
+                    <span class="timeline-node" aria-hidden="true"></span>
+                    <article class="entry card" data-reveal data-tilt>
+                        <div class="entry-head">
+                            <h3>IT Intern, Pierre's TechHeads Inc (Offutt AFB)</h3>
+                            <span class="when">2024 – 2025</span>
+                        </div>
+                        <ul>
+                            <li>Hardware and software troubleshooting and repair.</li>
+                            <li>Set up small networks and built a few websites for clients.</li>
+                        </ul>
+                    </article>
+                </li>
 
-            <div class="entry">
-                <div class="entry-head">
-                    <h3>Mobile Expert, T-Mobile</h3>
-                    <span class="when">2021 – 2023</span>
-                </div>
-                <ul>
-                    <li>Device support and sales. Got recognized a few times for customer service.</li>
-                </ul>
+                <li class="timeline-item">
+                    <span class="timeline-node" aria-hidden="true"></span>
+                    <article class="entry card" data-reveal data-tilt>
+                        <div class="entry-head">
+                            <h3>Mobile Expert, T-Mobile</h3>
+                            <span class="when">2021 – 2023</span>
+                        </div>
+                        <ul>
+                            <li>Device support and sales. Got recognized a few times for customer service.</li>
+                        </ul>
+                    </article>
+                </li>
+            </ol>
+        </section>
+
+        <section class="section" id="projects" aria-labelledby="projects-title">
+            <header class="section-head" data-reveal>
+                <span class="section-index" aria-hidden="true">02</span>
+                <h2 id="projects-title" data-scramble>Projects</h2>
+                <span class="section-tag" aria-hidden="true">~/projects/</span>
+            </header>
+
+            <div class="grid grid-projects">
+                <article class="entry card project" data-reveal data-tilt>
+                    <div class="window-bar" aria-hidden="true">
+                        <span class="window-dot"></span><span class="window-dot"></span><span class="window-dot"></span>
+                        <span class="window-title">~/projects/sentinellama</span>
+                    </div>
+                    <div class="entry-head">
+                        <h3>Sentinel Llama</h3>
+                        <a class="repo-link" href="https://github.com/okjoker/Sentinellama" data-magnetic>repo<span class="sr-only"> for Sentinel Llama</span><span class="arrow" aria-hidden="true">&#8599;</span></a>
+                    </div>
+                    <p>An intrusion detection experiment that watches Windows Security logs (4625 failed logons, 4720 account creations) and has a local Llama 3.2 model, running through Ollama, label each event as clean or suspicious. Before the model sees an event, it pulls related MITRE ATT&amp;CK entries from a Pinecone index so the verdict has some real context behind it.</p>
+                    <p class="tools">Python, Ollama, Pinecone</p>
+                </article>
+
+                <article class="entry card project" data-reveal data-tilt>
+                    <div class="window-bar" aria-hidden="true">
+                        <span class="window-dot"></span><span class="window-dot"></span><span class="window-dot"></span>
+                        <span class="window-title">~/projects/malware-lab</span>
+                    </div>
+                    <div class="entry-head">
+                        <h3>Home malware lab</h3>
+                    </div>
+                    <p>A Cuckoo3 sandbox on Ubuntu for detonating samples. Getting it to run meant nested virtualization (KVM/QEMU inside VMware Workstation Pro) and working around Windows host settings that kept getting in the way.</p>
+                    <p class="tools">Cuckoo3, KVM/QEMU, VMware</p>
+                </article>
+
+                <article class="entry card project" data-reveal data-tilt>
+                    <div class="window-bar" aria-hidden="true">
+                        <span class="window-dot"></span><span class="window-dot"></span><span class="window-dot"></span>
+                        <span class="window-title">~/projects/okjoker.win</span>
+                    </div>
+                    <div class="entry-head">
+                        <h3>This site</h3>
+                        <a class="repo-link" href="https://github.com/okjoker/okjoker-website" data-magnetic>repo<span class="sr-only"> for this site</span><span class="arrow" aria-hidden="true">&#8599;</span></a>
+                    </div>
+                    <p>Plain HTML, CSS and JavaScript, with no frameworks or build step. A WebGL shader and a 2D canvas draw the animated background, and a terminal hides behind the ` key. GitHub Actions deploys each push to main to Firebase Hosting, with Cloudflare in front for DNS, TLS and proxying.</p>
+                    <p class="tools">WebGL, Canvas, Firebase Hosting, GitHub Actions, Cloudflare</p>
+                </article>
             </div>
         </section>
 
-        <section id="projects">
-            <h2>Projects</h2>
+        <section class="section" id="education" aria-labelledby="education-title">
+            <header class="section-head" data-reveal>
+                <span class="section-index" aria-hidden="true">03</span>
+                <h2 id="education-title" data-scramble>Education &amp; other stuff</h2>
+                <span class="section-tag" aria-hidden="true">~/edu.txt</span>
+            </header>
 
-            <div class="entry">
-                <div class="entry-head">
-                    <h3>Sentinel Llama</h3>
-                    <a class="when" href="https://github.com/okjoker/Sentinellama">repo</a>
-                </div>
-                <p>An intrusion detection experiment that watches Windows Security logs (4625 failed logons, 4720 account creations) and has a local Llama 3.2 model, running through Ollama, label each event as clean or suspicious. Before the model sees an event, it pulls related MITRE ATT&amp;CK entries from a Pinecone index so the verdict has some real context behind it.</p>
-                <p class="tools">Python, Ollama, Pinecone</p>
-            </div>
+            <div class="grid grid-edu">
+                <article class="entry card" data-reveal data-tilt>
+                    <div class="entry-head">
+                        <h3>University of Nebraska Omaha</h3>
+                        <span class="when">2023 – May 2026</span>
+                    </div>
+                    <p>B.S. Cybersecurity, Cyber Operations + Cyber Defense concentrations. Minors in Mathematics and Computer Science. 3.787 GPA.</p>
+                </article>
 
-            <div class="entry">
-                <div class="entry-head">
-                    <h3>Home malware lab</h3>
-                </div>
-                <p>A Cuckoo3 sandbox on Ubuntu for detonating samples. Getting it to run meant nested virtualization (KVM/QEMU inside VMware Workstation Pro) and working around Windows host settings that kept getting in the way.</p>
-                <p class="tools">Cuckoo3, KVM/QEMU, VMware</p>
-            </div>
+                <article class="entry card" data-reveal data-tilt>
+                    <div class="entry-head">
+                        <h3>Metropolitan Community College</h3>
+                        <span class="when">2020 – 2023</span>
+                    </div>
+                    <p>A.S., Computer Science.</p>
+                </article>
 
-            <div class="entry">
-                <div class="entry-head">
-                    <h3>This site</h3>
-                    <a class="when" href="https://github.com/okjoker/okjoker-website">repo</a>
-                </div>
-                <p>One HTML file hosted on Azure Static Web Apps, deployed by GitHub Actions on every push. DNS and TLS go through Cloudflare.</p>
-                <p class="tools">Azure Static Web Apps, GitHub Actions, Cloudflare</p>
-            </div>
-        </section>
+                <article class="entry card cert" data-reveal data-tilt>
+                    <div class="entry-head">
+                        <h3>CompTIA Security+</h3>
+                        <span class="when">Jun 2026</span>
+                    </div>
+                    <p>Credential ID <code class="credential">07778daf552947408c4ff88c12525185</code> · <a href="https://www.credly.com/badges/eb763edf-1363-4ebc-a539-6fde290c5b6c/public_url">verify on Credly</a></p>
+                </article>
 
-        <section id="education">
-            <h2>Education &amp; other stuff</h2>
+                <article class="entry card cert" data-reveal data-tilt>
+                    <div class="entry-head">
+                        <h3>Microsoft Azure Fundamentals (AZ-900)</h3>
+                        <span class="when">Jul 2025</span>
+                    </div>
+                    <p>Credential ID <code class="credential">86147A341BD11C2B</code></p>
+                </article>
 
-            <div class="entry">
-                <div class="entry-head">
-                    <h3>University of Nebraska Omaha</h3>
-                    <span class="when">2023 – May 2026</span>
-                </div>
-                <p>B.S. Cybersecurity, Cyber Operations + Cyber Defense concentrations. Minors in Mathematics and Computer Science. 3.787 GPA.</p>
-            </div>
-
-            <div class="entry">
-                <div class="entry-head">
-                    <h3>Metropolitan Community College</h3>
-                    <span class="when">2020 – 2023</span>
-                </div>
-                <p>A.S., Computer Science.</p>
-            </div>
-
-            <div class="entry">
-                <div class="entry-head">
-                    <h3>CompTIA Security+</h3>
-                    <span class="when">Jun 2026</span>
-                </div>
-                <p>Credential ID 07778daf552947408c4ff88c12525185 · <a href="https://www.credly.com/badges/eb763edf-1363-4ebc-a539-6fde290c5b6c/public_url">verify on Credly</a></p>
-            </div>
-
-            <div class="entry">
-                <div class="entry-head">
-                    <h3>Microsoft Azure Fundamentals (AZ-900)</h3>
-                    <span class="when">Jul 2025</span>
-                </div>
-                <p>Credential ID 86147A341BD11C2B</p>
-            </div>
-
-            <div class="entry">
-                <div class="entry-head">
-                    <h3>Competitions</h3>
-                </div>
-                <ul>
-                    <li>National Cyber League team game, Nov 2025, with NULLify UNOmaha in the experienced bracket. 49th of 500+ schools overall, 43rd on team game score.</li>
-                    <li>3rd place, NULLify high school CTF (2020).</li>
-                    <li>Officer for UNO Esports. We won the Summit League in Valorant in 2025.</li>
-                </ul>
+                <article class="entry card card-wide" data-reveal data-tilt>
+                    <div class="entry-head">
+                        <h3>Competitions</h3>
+                    </div>
+                    <ul>
+                        <li>National Cyber League team game, Nov 2025, with NULLify UNOmaha in the experienced bracket. 49th of 500+ schools overall, 43rd on team game score.</li>
+                        <li>3rd place, NULLify high school CTF (2020).</li>
+                        <li>Officer for UNO Esports. We won the Summit League in Valorant in 2025.</li>
+                    </ul>
+                </article>
             </div>
         </section>
 
     </main>
 
-    <footer id="contact">
-        <div class="wrap">
-            <p><a href="mailto:ijaxrox@gmail.com">ijaxrox@gmail.com</a> · (531) 239-2843 · <a href="https://www.linkedin.com/in/jaxonbruns/">LinkedIn</a> · <a href="https://github.com/okjoker">GitHub</a></p>
+    <footer class="site-footer" id="contact" aria-labelledby="contact-title">
+        <div class="footer-inner">
+            <div class="section-head" data-reveal>
+                <span class="section-index" aria-hidden="true">04</span>
+                <h2 id="contact-title" data-scramble>Contact</h2>
+                <span class="section-tag" aria-hidden="true">~/contact.sh</span>
+            </div>
+
+            <a class="contact-email" href="mailto:jaxon@okjoker.win" data-reveal data-magnetic data-scramble="hover">jaxon@okjoker.win</a>
+
+            <p class="contact-meta" data-reveal>
+                <a href="tel:+15312392843">(531) 239-2843</a>
+                <span class="sep" aria-hidden="true">·</span>
+                <a href="https://www.linkedin.com/in/jaxonbruns/">LinkedIn</a>
+                <span class="sep" aria-hidden="true">·</span>
+                <a href="https://github.com/okjoker">GitHub</a>
+            </p>
+
+            <div class="footer-bar">
+                <span class="footer-brand">okjoker.win</span>
+                <button type="button" class="footer-shell" data-open-terminal>press <kbd>`</kbd> or click here for a shell</button>
+            </div>
         </div>
     </footer>
-
-    <script>
-        (function () {
-            var root = document.documentElement;
-            var btn = document.getElementById('theme-toggle');
-            function label() { btn.textContent = root.dataset.theme === 'light' ? 'dark' : 'light'; }
-            label();
-            btn.addEventListener('click', function () {
-                root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
-                try { localStorage.setItem('theme', root.dataset.theme); } catch (e) {}
-                label();
-            });
-        })();
-    </script>
 
 </body>
 </html>

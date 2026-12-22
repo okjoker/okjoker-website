@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    .bg { fill: #06080a; }
+    .fg { fill: none; stroke: #7fc8a9; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+    @media (prefers-color-scheme: light) { .bg { fill: #f4f2ec; } .fg { stroke: #2c7a5b; } }
+  </style>
+  <rect class="bg" width="64" height="64" rx="14"/>
+  <path class="fg" d="M16 20 L28 32 L16 44"/>
+  <path class="fg" d="M33 45 H48"/>
+</svg>

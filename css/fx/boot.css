@@ -1,0 +1,459 @@
+/* ==========================================================================
+   css/fx/boot.css — the first two seconds: a CRT terminal boot overlay.
+   Owned by the boot module; driven by js/fx/boot.js.
+
+   Lifecycle
+     html[data-boot]     overlay up + page scroll locked. Set before first paint
+                         by the inline head script (first visit this session,
+                         motion allowed, no ?noboot); boot.js removes it when
+                         the exit animation has finished.
+     #boot.is-live       boot.js took over (screen moved into .boot-screen)
+     #boot.is-granted    "ACCESS GRANTED" is on screen
+     #boot.is-exiting    CRT power-off running; the page underneath is live
+     #boot.is-lite       ctx.lowPower: static grain, no rolling scan band
+
+   Before boot.js arrives, #boot itself paints the whole screen (background,
+   scanlines, vignette, grain, a blinking caret) so the very first frame is
+   already the terminal, never the page. boot.js then moves the identical
+   stack into .boot-screen, the element that gets squashed on exit.
+
+   Failsafes (pure CSS, for when JS never runs or dies mid-boot):
+     boot-failsafe  hides the overlay 6.5s after it first renders
+     boot-unlock    releases the scroll lock at the same moment
+   (js/main.js also drops data-boot after 6s.)
+   ========================================================================== */
+
+#boot { display: none; }
+
+html[data-boot] {
+    overflow: hidden;
+    scrollbar-gutter: stable;           /* no width jump when the scrollbar returns */
+    animation: boot-unlock 0s 6.5s forwards;
+}
+
+html[data-boot] #boot {
+    /* sizing: the widest log line is 53 monospace columns */
+    --boot-fs: clamp(10px, min(calc((100vw - 2 * var(--gutter)) / 33), calc(100vh / 23)), 17px);
+    --boot-edge: clamp(14px, 2.2vw, 28px);
+
+    /* CRT ingredients, dark theme */
+    --boot-scan: rgb(0 0 0 / .3);
+    --boot-vignette: rgb(0 0 0 / .7);
+    --boot-glow: rgb(var(--accent-rgb) / .09);
+    --boot-grain: .075;
+    --boot-roll: rgb(var(--accent-rgb) / .055);
+    --boot-core: #f2fff9;               /* the beam / flash during power-off */
+    --boot-halo: rgb(var(--accent-rgb) / .9);
+    --boot-halo-2: rgb(var(--accent-rgb) / .3);
+    --boot-split-a: #ff4d72;            /* RGB-split copies on ACCESS GRANTED */
+    --boot-split-b: #31e3cb;
+    --boot-split-blend: screen;
+    --boot-text-glow: rgb(var(--accent-rgb) / .5);
+    --boot-bg: radial-gradient(60% 56% at 50% 50%, var(--boot-glow), transparent 74%), var(--bg);
+
+    display: grid;
+    place-items: center;
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-boot);
+    overflow: hidden;
+    contain: strict;
+    background: var(--boot-bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-synthesis: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    animation: boot-failsafe 0s 6.5s forwards;
+}
+
+html[data-theme="light"][data-boot] #boot {
+    --boot-scan: rgb(17 19 21 / .06);
+    --boot-vignette: rgb(74 62 30 / .17);
+    --boot-glow: rgb(var(--accent-rgb) / .075);
+    --boot-grain: .055;
+    --boot-roll: rgb(var(--accent-rgb) / .06);
+    --boot-core: var(--accent);
+    --boot-halo: rgb(var(--accent-rgb) / .55);
+    --boot-halo-2: rgb(var(--accent-rgb) / .2);
+    --boot-split-a: #d43a57;
+    --boot-split-b: #5b47d6;
+    --boot-split-blend: multiply;
+    --boot-text-glow: transparent;
+}
+
+html[data-boot] #boot.is-live { background: none; }
+html[data-boot] #boot.is-exiting { pointer-events: none; }
+
+/* ---------- the screen: background + CRT layers ---------- */
+
+#boot .boot-screen {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    background: var(--boot-bg);
+    transform-origin: 50% 50%;
+    will-change: transform, opacity;
+}
+
+/* scanlines + vignette (on #boot until boot.js takes over, then on the screen) */
+html[data-boot] #boot:not(.is-live)::before,
+#boot .boot-screen::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    background:
+        radial-gradient(130% 100% at 50% 50%, transparent 52%, var(--boot-vignette) 100%),
+        repeating-linear-gradient(to bottom, var(--boot-scan) 0 1px, transparent 1px 3px);
+}
+
+/* film grain: one pre-rendered noise tile, jittered with transform steps */
+html[data-boot] #boot:not(.is-live)::after,
+#boot .boot-screen::after {
+    content: '';
+    position: absolute;
+    inset: -160px;
+    z-index: 6;
+    pointer-events: none;
+    opacity: var(--boot-grain);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 200px 200px;
+    animation: boot-grain .36s steps(1) infinite;
+}
+#boot.is-lite .boot-screen::after { animation: none; }
+
+/* a faint bright band rolling down the tube, once */
+#boot .boot-roll {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 28vh;
+    z-index: 4;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--boot-roll) 62%, transparent);
+    transform: translateY(-30vh);
+    animation: boot-roll 2.2s linear both;
+}
+#boot.is-lite .boot-roll { display: none; }
+
+/* bright layer that floods the screen as it collapses (and pulses on grant) */
+#boot .boot-flash {
+    position: absolute;
+    inset: 0;
+    z-index: 7;
+    pointer-events: none;
+    background: var(--boot-core);
+    opacity: 0;
+}
+#boot.is-granted .boot-flash { animation: boot-pulse .36s var(--ease-out) both; }
+
+/* ---------- HUD corners ---------- */
+
+#boot .boot-hud {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    font-size: clamp(9px, 1.05vw, 11px);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--muted);
+    animation: boot-flicker-in .42s steps(1) both;
+}
+
+#boot .boot-c {
+    position: absolute;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+#boot .boot-c::before {
+    content: '';
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -4px;
+    border: 0 solid rgb(var(--accent-rgb) / .6);
+}
+#boot .boot-c.tl { top: var(--boot-edge); left: var(--boot-edge); }
+#boot .boot-c.tr { top: var(--boot-edge); right: var(--boot-edge); flex-direction: row-reverse; }
+#boot .boot-c.bl { bottom: var(--boot-edge); left: var(--boot-edge); align-items: flex-end; }
+#boot .boot-c.br { bottom: var(--boot-edge); right: var(--boot-edge); align-items: flex-end; flex-direction: row-reverse; }
+#boot .boot-c.tl::before { border-width: 1px 0 0 1px; }
+#boot .boot-c.tr::before { border-width: 1px 1px 0 0; }
+#boot .boot-c.bl::before { border-width: 0 0 1px 1px; margin: 0 0 -4px; }
+#boot .boot-c.br::before { border-width: 0 1px 1px 0; margin: 0 0 -4px; }
+#boot .boot-c .boot-live { color: var(--text); }
+#boot .boot-led {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 9px;
+    border-radius: 50%;
+    vertical-align: .05em;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--boot-halo);
+    animation: boot-blink .5s steps(1) infinite;
+}
+
+/* ---------- the terminal block ---------- */
+
+/* fixed box (same before and after boot.js builds it) so nothing shifts */
+#boot .boot-inner {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    width: 53ch;
+    height: 17.6em;
+    max-width: calc(100vw - 2 * var(--gutter));
+    font-size: var(--boot-fs);
+    font-weight: 400;
+    line-height: 1.7;
+}
+
+#boot .boot-log {
+    flex: none;
+    min-height: calc(6 * 1.7em);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    font: inherit;
+    color: var(--text);
+    white-space: pre;
+    overflow: visible;
+    transition: opacity .4s var(--ease-out);
+}
+#boot.is-granted .boot-log { opacity: .5; }
+
+#boot .boot-row { display: block; height: 1.7em; }
+#boot .boot-ts { color: var(--muted); opacity: .6; }
+#boot .boot-dots { color: var(--muted); opacity: .38; }
+#boot .boot-hl { color: var(--heading); font-weight: 600; }
+#boot .boot-dim { color: var(--muted); }
+#boot .boot-ver { color: var(--accent-2); }
+#boot .boot-st {
+    color: var(--accent);
+    font-weight: 600;
+    text-shadow: 0 0 .9em var(--boot-text-glow);
+    animation: boot-flicker-in .2s steps(1) both;
+}
+
+/* block caret: solid while output streams, blinking when idle */
+html[data-boot] #boot .boot-log:empty::before { content: ''; }
+html[data-boot] #boot .boot-log:empty::before,
+#boot .boot-caret {
+    display: inline-block;
+    width: .6em;
+    height: 1.14em;
+    vertical-align: -.2em;
+    background: var(--accent);
+    box-shadow: 0 0 .8em var(--boot-text-glow);
+    animation: boot-blink 1.04s steps(1) infinite;
+}
+#boot .boot-caret.is-busy { animation: none; }
+#boot.is-exiting .boot-caret { visibility: hidden; }
+
+/* > ACCESS GRANTED */
+#boot .boot-granted {
+    flex: none;
+    margin-top: .3em;
+    font-size: 3.1em;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -.02em;
+    white-space: nowrap;
+    color: var(--heading);
+    visibility: hidden;
+}
+#boot.is-granted .boot-granted { visibility: visible; }
+#boot .boot-prompt { color: var(--accent); text-shadow: 0 0 .5em var(--boot-text-glow); }
+#boot .boot-granted .boot-caret { width: .34em; height: .9em; vertical-align: -.08em; margin-left: .12em; }
+
+#boot .boot-gt {
+    position: relative;
+    display: inline-block;
+    text-shadow: 0 0 .6em rgb(var(--accent-rgb) / .22);
+}
+#boot .boot-gt::before,
+#boot .boot-gt::after {
+    content: attr(data-text);
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    text-shadow: none;
+    pointer-events: none;
+    mix-blend-mode: var(--boot-split-blend);
+}
+#boot .boot-gt::before { color: var(--boot-split-a); }
+#boot .boot-gt::after { color: var(--boot-split-b); }
+#boot.is-granted .boot-gt { animation: boot-gt-in .46s steps(1) both; }
+#boot.is-granted .boot-gt::before { animation: boot-split-a .62s steps(1) both; }
+#boot.is-granted .boot-gt::after { animation: boot-split-b .62s steps(1) both; }
+html[data-theme="light"] #boot .boot-gt { text-shadow: none; }
+
+/* progress meter */
+#boot .boot-meter {
+    display: flex;
+    align-items: center;
+    gap: 1.6ch;
+    margin-top: auto;
+    font-size: .72em;
+    font-weight: 500;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+#boot .boot-meter-label { min-width: 5ch; }
+#boot .boot-bar {
+    position: relative;
+    flex: 1;
+    height: 2px;
+    background: rgb(var(--accent-rgb) / .16);
+    container-type: inline-size;
+}
+#boot .boot-bar-fill {
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--boot-halo-2);
+    transform-origin: 0 50%;
+    transform: scaleX(var(--boot-p, 0));
+}
+#boot .boot-bar-head { display: none; }
+@supports (width: 1cqw) {
+    #boot .boot-bar-head {
+        display: block;
+        position: absolute;
+        top: 50%;
+        left: 0;
+        width: 5px;
+        height: 5px;
+        margin: -2.5px 0 0 -2.5px;
+        border-radius: 50%;
+        background: var(--boot-core);
+        box-shadow: 0 0 6px 1px var(--boot-halo), 0 0 18px 4px var(--boot-halo-2);
+        transform: translateX(calc(var(--boot-p, 0) * 100cqw));
+    }
+}
+#boot .boot-pct {
+    min-width: 4ch;
+    text-align: right;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+}
+#boot.is-granted .boot-meter-label,
+#boot.is-granted .boot-pct { color: var(--accent); }
+#boot.is-granted .boot-bar-fill { box-shadow: 0 0 14px var(--boot-halo); }
+
+/* ---------- exit: CRT power-off (animated by boot.js via WAAPI) ---------- */
+
+#boot .boot-beam {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    z-index: 2;
+    height: 2px;
+    margin-top: -1px;
+    pointer-events: none;
+    background: var(--boot-core);
+    box-shadow: 0 0 8px 1px var(--boot-halo), 0 0 34px 6px var(--boot-halo-2);
+    opacity: 0;
+}
+#boot .boot-dot {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 2;
+    width: 180px;
+    height: 180px;
+    margin: -90px 0 0 -90px;
+    border-radius: 50%;
+    pointer-events: none;
+    background: radial-gradient(circle, var(--boot-core) 0 5%, var(--boot-halo) 12%, var(--boot-halo-2) 30%, rgb(var(--accent-rgb) / .07) 48%, transparent 70%);
+    opacity: 0;
+}
+
+/* never print the overlay */
+@media print {
+    #boot { display: none !important; }
+    html[data-boot] { overflow: visible; }
+}
+
+/* ---------- keyframes ---------- */
+
+@keyframes boot-failsafe { to { visibility: hidden; opacity: 0; pointer-events: none; } }
+@keyframes boot-unlock { to { overflow-y: auto; } }
+
+@keyframes boot-blink {
+    0% { opacity: 1; }
+    50% { opacity: 0; }
+}
+
+@keyframes boot-grain {
+    0% { transform: translate(0, 0); }
+    25% { transform: translate(-73px, 41px); }
+    50% { transform: translate(52px, -87px); }
+    75% { transform: translate(-29px, -33px); }
+}
+
+@keyframes boot-roll { to { transform: translateY(130vh); } }
+
+@keyframes boot-pulse {
+    0% { opacity: 0; }
+    14% { opacity: .1; }
+    100% { opacity: 0; }
+}
+
+@keyframes boot-flicker-in {
+    0% { opacity: 0; }
+    20% { opacity: 1; }
+    40% { opacity: .25; }
+    60%, 100% { opacity: 1; }
+}
+
+/* main text: sliced, jittering flicker that settles clean */
+@keyframes boot-gt-in {
+    0% { opacity: 1; clip-path: inset(0 0 58% 0); translate: 5px 0; }
+    9% { clip-path: inset(46% 0 0 0); translate: -4px 0; }
+    18% { opacity: .3; clip-path: none; translate: 0 0; }
+    27% { opacity: 1; clip-path: inset(22% 0 34% 0); translate: 3px 0; }
+    36% { clip-path: inset(0 0 12% 0); translate: -2px 0; }
+    50% { opacity: .75; clip-path: none; translate: 1px 0; }
+    62%, 100% { opacity: 1; clip-path: none; translate: 0 0; }
+}
+
+/* RGB-split copies: torn slices that converge into a faint chromatic fringe */
+@keyframes boot-split-a {
+    0% { opacity: .95; clip-path: inset(8% 0 62% 0); translate: -9px 0; }
+    10% { clip-path: inset(60% 0 6% 0); translate: 7px 0; }
+    20% { clip-path: inset(30% 0 42% 0); translate: -5px 0; }
+    30% { clip-path: inset(0 0 74% 0); translate: 6px 0; }
+    40% { clip-path: none; translate: -4px 0; }
+    55% { opacity: .8; translate: -3px 0; }
+    70% { opacity: .65; translate: -2px 0; }
+    100% { opacity: .55; clip-path: none; translate: -1px 0; }
+}
+@keyframes boot-split-b {
+    0% { opacity: .95; clip-path: inset(54% 0 12% 0); translate: 8px 0; }
+    10% { clip-path: inset(4% 0 70% 0); translate: -6px 0; }
+    20% { clip-path: inset(40% 0 30% 0); translate: 6px 0; }
+    30% { clip-path: inset(70% 0 0 0); translate: -7px 0; }
+    40% { clip-path: none; translate: 4px 0; }
+    55% { opacity: .8; translate: 3px 0; }
+    70% { opacity: .65; translate: 2px 0; }
+    100% { opacity: .55; clip-path: none; translate: 1px 0; }
+}
