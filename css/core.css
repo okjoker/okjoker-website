@@ -1,0 +1,126 @@
+/* ==========================================================================
+   core.css — design tokens + the few global rules every module relies on.
+   Owned by the orchestrator. Modules read these tokens; they never redefine
+   them. Load order: core.css → site.css → fx/*.css
+   ========================================================================== */
+
+:root {
+    /* type */
+    --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+    /* motion */
+    --ease-out: cubic-bezier(.16, 1, .3, 1);
+    --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+    --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+    --dur-1: 160ms;
+    --dur-2: 320ms;
+    --dur-3: 640ms;
+    --dur-4: 1100ms;
+
+    /* layout */
+    --radius-s: 8px;
+    --radius: 16px;
+    --radius-l: 24px;
+    --maxw: 1180px;
+    --gutter: clamp(18px, 4vw, 40px);
+
+    /* stacking */
+    --z-shader: 0;
+    --z-network: 1;
+    --z-content: 2;
+    --z-hud: 40;
+    --z-header: 50;
+    --z-progress: 60;
+    --z-terminal: 900;
+    --z-cursor: 1000;
+    --z-boot: 2000;
+    --z-skip: 3000;
+}
+
+/* dark is the default theme */
+:root,
+:root[data-theme="dark"] {
+    --bg: #06080a;
+    --bg-2: #0b0f12;
+    --glass: rgba(12, 16, 20, 0.58);
+    --glass-strong: rgba(10, 13, 16, 0.84);
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --glass-highlight: rgba(255, 255, 255, 0.06);
+    --text: #d9dcdf;
+    --muted: #8b9198;
+    --heading: #f2f3f4;
+    --accent: #7fc8a9;
+    --accent-rgb: 127 200 169;
+    --accent-2: #9b87ff;
+    --accent-2-rgb: 155 135 255;
+    --alert: #ff5c7a;
+    --alert-rgb: 255 92 122;
+    --warn: #ffc46b;
+    --rule: rgba(255, 255, 255, 0.08);
+    --shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.6);
+    color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+    --bg: #f4f2ec;
+    --bg-2: #ebe8e0;
+    --glass: rgba(255, 255, 255, 0.62);
+    --glass-strong: rgba(255, 255, 255, 0.88);
+    --glass-border: rgba(17, 19, 21, 0.10);
+    --glass-highlight: rgba(255, 255, 255, 0.70);
+    --text: #2b2d30;
+    --muted: #5d6268;
+    --heading: #111315;
+    --accent: #2c7a5b;
+    --accent-rgb: 44 122 91;
+    --accent-2: #5b47d6;
+    --accent-2-rgb: 91 71 214;
+    --alert: #c02d4b;
+    --alert-rgb: 192 45 75;
+    --warn: #a86a12;
+    --rule: rgba(17, 19, 21, 0.10);
+    --shadow: 0 30px 80px -30px rgba(40, 40, 30, 0.25);
+    color-scheme: light;
+}
+
+/* red-alert mode (easter egg): the whole UI's accent flips to the alert color */
+:root[data-alert="on"] {
+    --accent: var(--alert);
+    --accent-rgb: var(--alert-rgb);
+}
+
+/* accessibility utilities */
+.sr-only {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.skip-link {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: var(--z-skip);
+    padding: 10px 16px;
+    border-radius: var(--radius-s);
+    font-family: var(--mono);
+    font-size: 0.9rem;
+    color: var(--bg);
+    background: var(--accent);
+    translate: 0 -200%;
+}
+.skip-link:focus-visible { translate: 0 0; }
+
+/* theme switch: main.js animates a circular clip on the new snapshot */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}

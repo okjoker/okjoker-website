@@ -9,6 +9,14 @@
       "README.md",
       "**/node_modules/**",
       "**/.*"
+    ],
+    "headers": [
+      {
+        "source": "**/*.@(html|css|js|svg)",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-cache" }
+        ]
+      }
     ]
   }
 }

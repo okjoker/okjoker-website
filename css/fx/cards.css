@@ -1,0 +1,153 @@
+/* ==========================================================================
+   cards.css — pointer-reactive glass cards. Owned by the cards module.
+
+   Inside every [data-tilt] card, bottom to top:
+     glass + 1px border      site.css (.card)
+     .card-glare     z 0     injected by cards.js: a diagonal sheen that slides
+                             against the tilt (only while hovered)
+     ::after         z 0     pointer spotlight: a soft accent wash inside the
+                             card + a lit 1px border ring near the pointer
+     content         z 1     every direct child (rule below)
+     ::before        z 2     site.css: the conic hover ring on the border
+
+   cards.js sets on the card: transform (tilt) + .is-tilting, --mx/--my (px,
+   card-local) and --spot (0..1); on .card-glare: opacity and --gx/--gy (-1..1).
+   Keyboard focus inside a card lights a centred glow with CSS alone, so it also
+   works without JS and with fx off.
+   ========================================================================== */
+
+/* fades the keyboard-focus glow in and out */
+@property --card-focus {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 0;
+}
+
+/* zero-specificity defaults: site.css wins wherever it sets these */
+:where(.card[data-tilt]) {
+    position: relative;
+}
+
+:where(.card[data-tilt]) > :where(:not(.card-glare)) {
+    position: relative;
+    z-index: 1;
+}
+
+.card[data-tilt].is-tilting {
+    will-change: transform;
+}
+
+
+/* ---------- spotlight: wash + lit border ring ------------------------------ */
+
+.card[data-tilt]::after {
+    --x: var(--mx, 50%);
+    --y: var(--my, 50%);
+    --card-c1: var(--accent);
+    --card-c2: var(--accent-2);
+    --card-wash: .16;        /* interior wash alpha at the pointer */
+    --card-wash-r: 460px;
+    --card-ring-r: 280px;
+    content: "";
+    position: absolute;
+    inset: -1px;             /* lie exactly on the card's 1px border */
+    z-index: 0;
+    padding: 1px;            /* the ring = border-box minus content-box */
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(var(--card-ring-r) circle at var(--x) var(--y), var(--card-c1) 18%, var(--card-c2));
+    opacity: max(var(--spot, 0), calc(var(--card-focus) * .7));
+    transition: --card-focus var(--dur-3) var(--ease-out);
+}
+
+/* One mask, three layers (top → bottom):
+     wash  (content-box)  add       soft glow inside, following the pointer
+     ring  (border-box)   subtract  bright near the pointer, minus everything
+                                    inside the content box = only the 1px ring
+     solid (content-box)            what the ring subtracts
+   With keyboard focus the ring also gets a faint floor all the way round. */
+@supports (mask-composite: subtract) {
+    .card[data-tilt]::after {
+        mask:
+            radial-gradient(var(--card-wash-r) circle at var(--x) var(--y),
+                rgb(0 0 0 / var(--card-wash)), transparent 70%) border-box content-box,
+            radial-gradient(var(--card-ring-r) circle at var(--x) var(--y),
+                #000, rgb(0 0 0 / .4) 40%, rgb(0 0 0 / calc(var(--card-focus) * .3)) 100%) border-box,
+            linear-gradient(#000 0 0) content-box;
+        mask-composite: add, subtract, add;
+    }
+}
+
+/* engines without standard mask compositing: wash only, no ring */
+@supports not (mask-composite: subtract) {
+    .card[data-tilt]::after {
+        padding: 0;
+        background: radial-gradient(var(--card-wash-r) circle at var(--x) var(--y),
+            rgb(var(--accent-rgb) / var(--card-wash)), transparent 70%);
+    }
+}
+
+/* keyboard only (:focus-visible), so a mouse click on a link doesn't leave it lit */
+.card[data-tilt]:has(:focus-visible)::after {
+    --card-focus: 1;
+}
+
+:root[data-theme="light"] .card[data-tilt]::after {
+    --card-wash: .1;
+}
+
+
+/* ---------- glare: a diagonal sheen that slides against the tilt ----------- */
+
+.card-glare {
+    --card-sheen: .12;
+    position: absolute;
+    inset: -1px;
+    z-index: 0;
+    border-radius: inherit;
+    overflow: hidden;        /* clip to the radius here, never on the card */
+    pointer-events: none;
+    opacity: 0;              /* cards.js fades it in while hovered */
+    contain: strict;
+}
+
+.card-glare::before {
+    content: "";
+    position: absolute;
+    inset: -50%;
+    background: linear-gradient(115deg,
+        transparent calc(50% - 190px),
+        rgb(255 255 255 / calc(var(--card-sheen) * .3)) calc(50% - 90px),
+        rgb(255 255 255 / var(--card-sheen)) 50%,
+        rgb(255 255 255 / calc(var(--card-sheen) * .3)) calc(50% + 90px),
+        transparent calc(50% + 190px));
+    translate: calc(var(--gx, 0) * 12.5%) calc(var(--gy, 0) * 12.5%);
+}
+
+:root[data-theme="light"] .card-glare {
+    --card-sheen: .55;
+}
+
+
+/* ---------- fx off / reduced motion / forced colors / print ---------------- */
+
+html[data-fx="off"] .card-glare {
+    display: none;
+}
+
+html[data-fx="off"] .card[data-tilt]::after {
+    transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html:not([data-fx="on"]) .card[data-tilt]::after {
+        transition: none;
+    }
+}
+
+@media (forced-colors: active), print {
+    .card[data-tilt]::after,
+    .card-glare {
+        display: none;
+    }
+}
