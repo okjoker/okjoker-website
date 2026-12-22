@@ -348,11 +348,15 @@ html[data-fx="off"] .hud { display: none; }
     font-weight: 400;
 }
 
+.hud-spark-plot {
+    position: relative;
+    margin-top: 3px;
+}
+
 .hud-spark-svg {
     display: block;
     width: 198px;
     height: 26px;
-    margin-top: 3px;
     overflow: visible;
 }
 
@@ -386,16 +390,26 @@ html[data-fx="off"] .hud { display: none; }
 
 .hud-spark-dot { fill: var(--accent); }
 
+/* HTML, not SVG: transform/opacity keyframes run on the compositor. hud.js moves it
+   to the head of the line with `translate` on its 4 Hz tick. */
 .hud-spark-halo {
-    fill: var(--accent);
-    transform-box: fill-box;
-    transform-origin: center;
+    position: absolute;
+    left: -4px;
+    top: -4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    pointer-events: none;
+    will-change: transform, opacity;
     animation: hud-halo 1.8s var(--ease-out) infinite;
 }
 
+.hud-spark-halo[hidden] { display: none; }
+
 @keyframes hud-halo {
-    0% { scale: .45; opacity: .55; }
-    100% { scale: 1.7; opacity: 0; }
+    0% { transform: scale(.45); opacity: .55; }
+    100% { transform: scale(1.7); opacity: 0; }
 }
 
 /* detection log, newest first, older lines fade */
@@ -528,13 +542,29 @@ html[data-fx="off"] .hud { display: none; }
 .hud-pill-sep { color: var(--muted); opacity: .6; }
 .hud-pill-alerts { display: inline-flex; align-items: center; gap: 6px; }
 
-.hud-pill.is-flash-a { animation: hud-pill-flash-a 1.2s var(--ease-out); }
-.hud-pill.is-flash-b { animation: hud-pill-flash-b 1.2s var(--ease-out); }
+/* the flash glow is a static ring whose opacity animates (compositor-only) */
+.hud-pill::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border: 1px solid rgb(var(--alert-rgb) / .7);
+    border-radius: inherit;
+    box-shadow: 0 0 18px -4px rgb(var(--alert-rgb) / .6);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.hud-pill.is-flash-a::after { animation: hud-pill-flash-a 1.2s var(--ease-out); }
+.hud-pill.is-flash-b::after { animation: hud-pill-flash-b 1.2s var(--ease-out); }
 .hud-pill.is-flash-a .hud-pill-alerts > * { animation: hud-flash-text-a 1.2s var(--ease-out); }
 .hud-pill.is-flash-b .hud-pill-alerts > * { animation: hud-flash-text-b 1.2s var(--ease-out); }
 
-@keyframes hud-pill-flash-a { 0%, 20% { border-color: rgb(var(--alert-rgb) / .7); box-shadow: 0 0 18px -4px rgb(var(--alert-rgb) / .6); } }
-@keyframes hud-pill-flash-b { 0%, 20% { border-color: rgb(var(--alert-rgb) / .7); box-shadow: 0 0 18px -4px rgb(var(--alert-rgb) / .6); } }
+@keyframes hud-pill-flash-a { 0%, 20% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes hud-pill-flash-b { 0%, 20% { opacity: 1; } 100% { opacity: 0; } }
+
+/* red alert: the whole HUD is already red, so skip the (repainting) text-colour flash */
+html[data-alert="on"] .hud-row--alerts > *,
+html[data-alert="on"] .hud-pill .hud-pill-alerts > * { animation: none; }
 
 /* ---------- red alert ---------- */
 

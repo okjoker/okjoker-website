@@ -160,7 +160,7 @@ void main() {
         float g = exp(-x * x / (w * w));
         disp += (d / dist) * (x / w) * g * fade * mix(28.0, 12.0, det);
         float tw = 1.6 + 3.0 * a;
-        vec3 xs = vec3(x - 2.4, x, x + 2.4);
+        vec3 xs = vec3(x - 1.3, x, x + 1.3);                 // outer edge, core, inner edge
         vec3 rr = exp(-xs * xs / (tw * tw)) * fade;
         ring += rr * (1.0 - det);
         ringDet += rr.y * det;
@@ -245,8 +245,11 @@ void main() {
     /* ---- pointer light + shockwave rings ---- */
     vec3 alertD = vec3(1.0, 0.36, 0.48), alertL = vec3(0.83, 0.23, 0.34);
     colD += m1 * near * 0.05;
-    colD += ring * mix(m1, vec3(1.0), 0.4) * 0.55 + m2 * front * 0.035 + alertD * ringDet * 0.55;
-    colL *= 1.0 - ring * (1.0 - u_pl[1]) * 0.45;
+    // shockwave ring in the theme accents (alert remaps them to crimson/ember):
+    // a hot accent core, accent on the outer edge, accent-2 on the inner edge
+    colD += mix(m1, vec3(1.0), 0.15) * ring.y * 0.45 + m1 * ring.x * 0.45 + m3 * ring.z * 0.14
+          + m2 * front * 0.035 + alertD * ringDet * 0.55;
+    colL *= 1.0 - ((1.0 - u_pl[1]) * (ring.y * 0.42 + ring.x * 0.22) + (1.0 - u_pl[3]) * ring.z * 0.26);
     colL = mix(colL, alertL, clamp(ringDet * 0.5, 0.0, 1.0));
 
     /* ---- vignette, red-alert pulse + scanlines ---- */
@@ -315,6 +318,12 @@ export default function init(ctx) {
     if (glFlag === '0') return fail('disabled by ?gl=0');
     gl = createContext();
     if (!gl) return fail('WebGL unavailable');
+    // The time/flow clocks and the grain hash need 32-bit floats: on GPUs without
+    // fragment highp (old WebGL1 only) they overflow fp16 (NaN grain, blocky aurora).
+    {
+        const hp = gl.getShaderPrecisionFormat && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+        if (!hp || !(hp.precision > 0)) return fail('no highp float in fragment shaders');
+    }
     if (!buildProgram()) return fail('shader compile/link failed');
 
     /* ----- palettes (preallocated; lerped in place every frame) ----- */
@@ -347,12 +356,11 @@ export default function init(ctx) {
     const ripStart = new Float64Array(RIPPLES);
     const ripLife = new Float32Array(RIPPLES);
     const ripStr = new Float32Array(RIPPLES);
-    let ripNext = 0;
     for (let i = 0; i < RIPPLES; i++) rip[i * 4 + 2] = 1;
 
     // adaptive quality
     let ema = 16.7, over = 0, under = 0, recov = 0, cool = 2000;
-    let verifyFrom = -1, verifyEma = 0, noDownUntil = 0;
+    let verifyFrom = -1, verifyEma = 0, noDownUntil = 0, failedDowns = 0;
     const lockUntil = new Float64Array(TIERS.length);
     const lockDur = new Float64Array(TIERS.length).fill(15000);
 
@@ -493,6 +501,7 @@ export default function init(ctx) {
     function buildProgram() {
         const hp = gl.getShaderPrecisionFormat && gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
         precision = hp && hp.precision > 0 ? 'highp' : 'mediump';
+        if (precision !== 'highp') return false;   // see the highp check in init
         const vs = compile(gl.VERTEX_SHADER, VERT(isGL2));
         const fs = vs && compile(gl.FRAGMENT_SHADER, FRAG_HEAD(isGL2, precision) + FRAG_BODY);
         if (!vs || !fs) return false;
@@ -676,8 +685,13 @@ export default function init(ctx) {
 
     function addRipple(x, y, strength, det) {
         if (!running || !raf || !Number.isFinite(x) || !Number.isFinite(y)) return;
-        const i = ripNext;
-        ripNext = (ripNext + 1) % RIPPLES;
+        // an idle slot first; otherwise replace the ripple closest to the end of its life
+        let i = -1, far = -1;
+        for (let k = 0; k < RIPPLES; k++) {
+            if (!ripStr[k]) { i = k; break; }
+            const a = ((time - ripStart[k] + 3600) % 3600) / ripLife[k];
+            if (a > far) { far = a; i = k; }
+        }
         const s = clamp(Number.isFinite(strength) ? strength : 1, 0.2, 2);
         rip[i * 4] = x - rectL;
         rip[i * 4 + 1] = viewH - (y - rectT);
@@ -743,10 +757,12 @@ export default function init(ctx) {
             // (refresh-rate cap, battery saver, busy main thread): undo it.
             if (ema > verifyEma * 0.85) {
                 lockUntil[verifyFrom] = 0;
-                noDownUntil = now + 60000;
+                // back off exponentially (1, 2, 4, 8, 16 min): a refresh-rate cap or a busy
+                // main thread would otherwise cost a soft, re-gridded background every minute
+                noDownUntil = now + 60000 * 2 ** Math.min(failedDowns++, 4);
                 setTier(verifyFrom);
                 cool = 1500;
-            }
+            } else failedDowns = 0;                                   // the step down helped
             verifyFrom = -1;
             return;
         }

@@ -44,6 +44,11 @@ const WAVE_SPEED = 950;    // ripple front speed (px/s)
 const STAT_N = 300;        // frames kept for frameStats()
 // Content the canvas sits under: detection callouts never land behind these.
 const BUSY = 'h1,h2,h3,h4,p,li,a,button,pre,code,.card,.btn,.chip,.site-header,.hero-copy,.marquee,.footer-bar,[data-reveal]';
+// Text with no glass card behind it: on narrow screens detections keep away from it.
+const BARE = 'h1,h2,h3,h4,p,li,a,button,pre,code,.btn,.chip,.marquee,.footer-bar';
+const GLASS = '.card,.site-header,.hud';
+const MAX_RECT = 128;
+const NARROW = 760;        // px: below this the content spans the whole width
 
 // Rule names mirror the owner's real detections and projects.
 const RULES = [
@@ -129,6 +134,7 @@ export default function init(ctx) {
     if (getComputedStyle(canvas).position !== 'fixed') {
         const s = canvas.style;
         s.position = 'fixed'; s.left = '0'; s.top = '0';
+        s.width = '100%'; s.height = '100%';
         s.pointerEvents = 'none'; s.zIndex = 'var(--z-network)';
     }
 
@@ -164,15 +170,15 @@ export default function init(ctx) {
     const cellItems = new Int16Array(MAX_N);
 
     function measure() {
-        const w = Math.max(1, window.innerWidth | 0);
-        const h = Math.max(1, window.innerHeight | 0);
+        // the canvas's own CSS box (.fx-layer: fixed, 100%) — excludes a classic scrollbar
+        const de = document.documentElement;
+        const w = Math.max(1, (canvas.clientWidth || de.clientWidth || window.innerWidth) | 0);
+        const h = Math.max(1, (canvas.clientHeight || de.clientHeight || window.innerHeight) | 0);
         const d = Math.min(window.devicePixelRatio || 1, lowPower ? 1.5 : 2);
         if (w === W && h === H && d === dpr) return false;
         W = w; H = h; dpr = d;
         canvas.width = Math.round(W * dpr);
         canvas.height = Math.round(H * dpr);
-        canvas.style.width = W + 'px';
-        canvas.style.height = H + 'px';
         L = W < 700 ? 160 : 172;
         L2 = L * L;
         calmAmt = W >= 900 ? 0.35 : 0.18;
@@ -606,7 +612,7 @@ export default function init(ctx) {
             if (du >= hops) continue;
             for (let k = 0, n = deg[u]; k < n; k++) {
                 const v = adj[u * MAX_DEG + k];
-                if (bfsDist[v] !== -1 || nSens[v] || !usable(v)) continue;
+                if (bfsDist[v] !== -1 || nSens[v] || !usable(v) || nearBare(nx[v], ny[v], 14)) continue;
                 bfsDist[v] = du + 1; bfsPrev[v] = u; bfsQ[qt++] = v;
                 if (du + 1 > far) far = du + 1;
             }
@@ -620,11 +626,80 @@ export default function init(ctx) {
         return src;
     }
 
-    // Is this client point clear of text/cards? (callouts only; runs once per detection)
-    function spotFree(x, y) {
-        if (x < 6 || y < 6 || x > W - 6 || y > H - 6) return false;
-        const el = document.elementFromPoint(x, y);
-        return !el || !el.closest(BUSY);
+    /* ---------- content rects (cached; frames only do arithmetic, no DOM) ----------
+       Layout boxes (offset chain, so reveal/tilt/parallax transforms don't skew them)
+       of the outermost BUSY blocks and of bare text. Page space, or client space for
+       blocks inside a fixed container (the header). Refreshed off-frame on ready,
+       resize, body size changes, fonts and section changes. */
+    const busyR = new Float32Array(MAX_RECT * 4), bareR = new Float32Array(MAX_RECT * 4);
+    const busyFix = new Uint8Array(MAX_RECT), bareFix = new Uint8Array(MAX_RECT);
+    let busyN = 0, bareN = 0, rectTimer = 0;
+
+    function layoutBox(el, out, fix, n) {
+        const w = el.offsetWidth, h = el.offsetHeight;
+        if (!w || !h || n >= MAX_RECT) return n;
+        let x = 0, y = 0, e = el, last = el;
+        while (e) { x += e.offsetLeft; y += e.offsetTop; last = e; e = e.offsetParent; }
+        const fixed = last !== document.body && last !== document.documentElement;
+        const o = n * 4;
+        out[o] = x; out[o + 1] = y; out[o + 2] = x + w; out[o + 3] = y + h;
+        fix[n] = fixed ? 1 : 0;
+        return n + 1;
+    }
+
+    function refreshRects() {
+        rectTimer = 0;
+        let n = 0, m = 0;
+        try {
+            for (const el of document.querySelectorAll(BUSY)) {
+                if (el.parentElement && el.parentElement.closest(BUSY)) continue;   // covered by its block
+                n = layoutBox(el, busyR, busyFix, n);
+            }
+            for (const el of document.querySelectorAll(BARE)) {
+                if (el.closest(GLASS) || (el.parentElement && el.parentElement.closest(BARE))) continue;
+                m = layoutBox(el, bareR, bareFix, m);
+            }
+        } catch (e) { /* keep the previous cache */ return; }
+        busyN = n; bareN = m;
+    }
+    function queueRects() {
+        clearTimeout(rectTimer);
+        rectTimer = setTimeout(refreshRects, 150);
+    }
+
+    // Does the client-space box overlap a content block? (labels)
+    function boxBusy(x0, y0, x1, y1) {
+        const sy = (ctx.scroll && ctx.scroll.y) || 0;
+        for (let k = 0, o = 0; k < busyN; k++, o += 4) {
+            const dy = busyFix[k] ? 0 : sy;
+            if (x1 > busyR[o] && x0 < busyR[o + 2] && y1 + dy > busyR[o + 1] && y0 + dy < busyR[o + 3]) return true;
+        }
+        return false;
+    }
+
+    // Is this client point within `pad` px of bare text? (narrow screens only)
+    function nearBare(x, y, pad) {
+        if (W >= NARROW) return false;
+        const sy = (ctx.scroll && ctx.scroll.y) || 0;
+        for (let k = 0, o = 0; k < bareN; k++, o += 4) {
+            const py = y + (bareFix[k] ? 0 : sy);
+            if (x > bareR[o] - pad && x < bareR[o + 2] + pad && py > bareR[o + 1] - pad && py < bareR[o + 3] + pad) return true;
+        }
+        return false;
+    }
+
+    // Phones: erase most of the network behind bare text (links, packets, rings alike).
+    function dimBare() {
+        const sy = (ctx.scroll && ctx.scroll.y) || 0;
+        g.globalCompositeOperation = 'destination-out';
+        g.globalAlpha = 0.75;
+        g.fillStyle = '#000';
+        for (let k = 0, o = 0; k < bareN; k++, o += 4) {
+            const dy = bareFix[k] ? 0 : sy;
+            const y0 = bareR[o + 1] - dy - 4, y1 = bareR[o + 3] - dy + 4;
+            if (y1 > 0 && y0 < H) g.fillRect(bareR[o] - 4, y0, bareR[o + 2] - bareR[o] + 8, y1 - y0);
+        }
+        g.globalCompositeOperation = 'source-over';
     }
 
     // Callout placement (outward/inward × above/below) whose text lands on clear
@@ -636,8 +711,9 @@ export default function init(ctx) {
         for (let k = 0; k < 4; k++) {
             const side = k & 1 ? -pref : pref, vs = k < 2 ? -1 : 1;
             const ex = x0 + side * 15, ey = y0 + vs * 15;
-            const tx = side > 0 ? ex + 3 : ex - 3 - textW, ty = ey - 8;
-            if (spotFree(tx + 4, ty) && spotFree(tx + textW * 0.5, ty) && spotFree(tx + textW - 2, ty)) {
+            const tx = side > 0 ? ex + 3 : ex - 3 - textW;
+            if (tx < 6 || tx + textW > W - 6 || ey - 16 < 6 || ey + 3 > H - 6) continue;
+            if (!boxBusy(tx - 2, ey - 16, tx + textW + 2, ey + 3)) {
                 labSide = side; labVs = vs;
                 return true;
             }
@@ -651,6 +727,7 @@ export default function init(ctx) {
         for (let i = 0; i < MAX_N; i++) {
             if (!nOn[i] || !nSens[i] || nFadeTo[i] === 0 || nVis[i] < 0.75 || i === exclude) continue;
             if (nx[i] < 36 || nx[i] > W - 36 || ny[i] < 86 || ny[i] > H - 46) continue;
+            if (nearBare(nx[i], ny[i], 44)) continue;        // phones: ring + brackets clear of bare text
             if (Math.random() * ++cnt < 1) pick = i;
             if (placeLabel(i, LABEL_MAX) && Math.random() * ++fcnt < 1) free = i;
         }
@@ -1259,6 +1336,7 @@ export default function init(ctx) {
             drawPackets();
             drawRings();
             drawLabels();
+            if (W < NARROW) dimBare();   // not in the static frame: it isn't redrawn on scroll
         }
         g.globalAlpha = 1;
     }
@@ -1282,7 +1360,7 @@ export default function init(ctx) {
         if (MIN_FRAME_MS && now - lastT < MIN_FRAME_MS) return;
         let dt = (now - lastT) / 1000;
         lastT = now;
-        if (dt > 0.05) dt = 0.05;        // never let a hiccup or a background tab explode the sim
+        if (dt > 0.1) dt = 0.1;          // never let a hiccup or a background tab explode the sim
         else if (dt < 0) dt = 0;
         const t0 = performance.now();
         step(dt);
@@ -1342,6 +1420,22 @@ export default function init(ctx) {
     measure();
     reconcile(true);
     if (!ctx.fx) drawStatic();
+    queueRects();
+    ctx.on('ready', queueRects);
+    ctx.on('section', queueRects);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(queueRects, () => {});
+    if ('ResizeObserver' in window && document.body) new ResizeObserver(queueRects).observe(document.body);
+
+    // devicePixelRatio changes (window moved to another monitor, zoom) don't always fire resize
+    (function watchDpr() {
+        if (!window.matchMedia) return;
+        const mq = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+        if (!mq.addEventListener) return;
+        mq.addEventListener('change', () => {
+            if (measure() && !running) drawStatic();
+            watchDpr();
+        }, { once: true });
+    })();
 
     Promise.resolve(ctx.bootDone).then(() => { bootReady = true; begin(); });
 
@@ -1396,6 +1490,7 @@ export default function init(ctx) {
             measure();
             reconcile(false);
             if (!running) drawStatic();
+            refreshRects();
         }, 180);
     }, { passive: true });
 

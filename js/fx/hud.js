@@ -193,6 +193,8 @@ export default function init(ctx) {
     let seenDetections = 0;     // fallback if the network module doesn't bump ctx.stats.detections
     const pending = [];         // log lines waiting for the next tick (newest last)
     let markNext = 0;           // detections since the last sparkline sample
+    const linePts = [], areaPts = [];   // live SVG points of the sparkline line / area
+    let sparkShown = false, lastMarks = '', haloX = NaN, haloY = NaN, lastFlash = -1e9;
     let sector = 'top';
     let sectorDirty = true;
     let gotSectionEvent = false;
@@ -291,12 +293,20 @@ export default function init(ctx) {
             d: `M0 ${SPARK_H / 2}H${SPARK_W}M0 ${SPARK_H - 0.5}H${SPARK_W}`,
         });
         const markPath = svg('path', { class: 'hud-spark-marks', d: '' });
-        const area = svg('path', { class: 'hud-spark-area', d: '', fill: 'url(#hud-spark-fill)' });
-        const line = svg('polyline', { class: 'hud-spark-line', points: '' });
-        const halo = svg('circle', { class: 'hud-spark-halo', r: '4', cx: '0', cy: '0' });
-        const dot = svg('circle', { class: 'hud-spark-dot', r: '1.75', cx: '0', cy: '0' });
-        chart.append(defs, grid, markPath, area, line, halo, dot);
-        spark.append(sparkHead, chart);
+        const area = svg('polygon', { class: 'hud-spark-area', fill: 'url(#hud-spark-fill)', visibility: 'hidden' });
+        const line = svg('polyline', { class: 'hud-spark-line', visibility: 'hidden' });
+        const dot = svg('circle', { class: 'hud-spark-dot', r: '1.75', cx: '-20', cy: '0' });
+        chart.append(defs, grid, markPath, area, line, dot);
+        // Preallocated points, moved in place each tick (no string building).
+        for (let i = 0; i < SAMPLES; i++) linePts.push(line.points.appendItem(chart.createSVGPoint()));
+        for (let i = 0; i < SAMPLES + 2; i++) areaPts.push(area.points.appendItem(chart.createSVGPoint()));
+        // The head's pulse is an HTML element (SVG animations can't run on the compositor):
+        // moved with `translate` on the 4 Hz tick, pulsing with transform/opacity in CSS.
+        const halo = h('i', 'hud-spark-halo');
+        halo.hidden = true;
+        const plot = h('div', 'hud-spark-plot');
+        plot.append(chart, halo);
+        spark.append(sparkHead, plot);
         panel.append(spark);
 
         // detection log, newest first
@@ -518,11 +528,15 @@ export default function init(ctx) {
 
     function drawSpark() {
         if (!samples.length) {
-            ui.line.setAttribute('points', '');
-            ui.area.setAttribute('d', '');
-            ui.markPath.setAttribute('d', '');
-            ui.dot.setAttribute('cx', '-20');
-            ui.halo.setAttribute('cx', '-20');
+            if (sparkShown) {
+                sparkShown = false;
+                ui.line.setAttribute('visibility', 'hidden');
+                ui.area.setAttribute('visibility', 'hidden');
+                ui.markPath.setAttribute('d', '');
+                ui.dot.setAttribute('cx', '-20');
+                ui.halo.hidden = true;
+                lastMarks = ''; haloX = haloY = NaN;
+            }
             return;
         }
         let max = 0;
@@ -537,32 +551,47 @@ export default function init(ctx) {
         const dx = w / (SAMPLES - 1);
         const n = samples.length;
         const off = SAMPLES - n;
-        let pts = '';
         let marksD = '';
         let x = 0;
         let y = bottom;
-        for (let i = 0; i < n; i++) {
-            x = (off + i) * dx;
-            y = bottom - Math.min(1, samples[i] / scaleMax) * (bottom - top);
-            const xs = x.toFixed(1);
-            pts += `${xs},${y.toFixed(1)} `;
-            if (marks[i]) marksD += `M${xs} 0V${SPARK_H}`;
+        // the history not filled yet collapses onto the first sample (zero-length segments)
+        for (let i = 0; i < SAMPLES; i++) {
+            const si = i < off ? 0 : i - off;
+            x = (i < off ? off : i) * dx;
+            y = bottom - Math.min(1, samples[si] / scaleMax) * (bottom - top);
+            linePts[i].x = x; linePts[i].y = y;
+            areaPts[i + 1].x = x; areaPts[i + 1].y = y;
+            if (i >= off && marks[si]) marksD += 'M' + x.toFixed(1) + ' 0V' + SPARK_H;
         }
-        pts = pts.trim();
-        ui.line.setAttribute('points', pts);
-        ui.area.setAttribute('d', `M${(off * dx).toFixed(1)} ${SPARK_H}L${pts.replace(/ /g, 'L')}L${x.toFixed(1)} ${SPARK_H}Z`);
-        ui.markPath.setAttribute('d', marksD);
-        const cx = x.toFixed(1);
-        const cy = y.toFixed(1);
-        ui.dot.setAttribute('cx', cx);
-        ui.dot.setAttribute('cy', cy);
-        ui.halo.setAttribute('cx', cx);
-        ui.halo.setAttribute('cy', cy);
+        areaPts[0].x = off * dx; areaPts[0].y = SPARK_H;
+        areaPts[SAMPLES + 1].x = x; areaPts[SAMPLES + 1].y = SPARK_H;
+        if (!sparkShown) {
+            sparkShown = true;
+            ui.line.removeAttribute('visibility');
+            ui.area.removeAttribute('visibility');
+            ui.halo.hidden = false;
+        }
+        if (marksD !== lastMarks) {
+            lastMarks = marksD;
+            ui.markPath.setAttribute('d', marksD);
+        }
+        const cx = Math.round(x * 10) / 10, cy = Math.round(y * 10) / 10;
+        if (cx !== haloX || cy !== haloY) {
+            haloX = cx; haloY = cy;
+            ui.dot.setAttribute('cx', cx);
+            ui.dot.setAttribute('cy', cy);
+            ui.halo.style.translate = cx + 'px ' + cy + 'px';
+        }
     }
 
     /* ---------- alerts + log ---------- */
 
     function flashAlerts() {
+        // red-alert storms fire ~3 detections/s: let a running flash finish instead of
+        // restarting it every few hundred ms
+        const now = performance.now();
+        if (now - lastFlash < 900) return;
+        lastFlash = now;
         // two identical keyframes toggled: restarts the flash without a reflow
         ui.flashFlip = !ui.flashFlip;
         for (const n of [ui.alertsRow, ui.pill]) {
