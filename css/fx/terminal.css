@@ -147,7 +147,10 @@ html:not(.js) [data-open-terminal] { display: none; }
     justify-self: end;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
+    min-width: 28px;        /* WCAG 2.5.8: target >= 24x24 */
+    min-height: 26px;
     padding: 3px 9px;
     border: 1px solid var(--rule);
     border-radius: 6px;
@@ -228,6 +231,19 @@ html:not(.js) [data-open-terminal] { display: none; }
 @media (hover: none), (pointer: coarse) {
     .term-keyhint,
     .term-close-hint { display: none; }
+    /* touch: a 44x44 hit area; the visible chip stays title-bar sized
+       (the ::after extends the target without growing the bar) */
+    .term-close { position: relative; min-width: 34px; min-height: 30px; }
+    .term-close::after {
+        content: '';
+        position: absolute;
+        inset: 50% auto auto 50%;
+        width: max(44px, 100%);
+        height: 44px;
+        /* weighted left/down: a centred square loses its corner to the
+           window's rounded, clipped top-right */
+        translate: -60% -40%;
+    }
 }
 
 .term-link {
@@ -429,7 +445,13 @@ html:not(.js) [data-open-terminal] { display: none; }
    red alert
    ========================================================================== */
 
+/* The bar is a floating toast docked just below the header pill (never over
+   the nav): pill bottom = --site-top + ~54px on desktop, ~91px for the
+   two-row header under 800px. While the terminal is open the page (nav
+   included) is behind its backdrop, so the toast moves up to the very top,
+   above the backdrop, and stays clear of the phone bottom sheet. */
 .term-alert {
+    --alert-top: calc(var(--site-top, 14px) + 66px);
     position: fixed;
     inset: 0 0 auto 0;
     z-index: calc(var(--z-terminal) - 1);
@@ -456,15 +478,19 @@ html:not(.js) [data-open-terminal] { display: none; }
     align-items: center;
     justify-content: center;
     gap: 14px;
+    width: fit-content;
+    max-width: min(760px, calc(100vw - 2 * var(--gutter, 16px)));
     min-height: 44px;
-    padding: max(10px, env(safe-area-inset-top)) var(--gutter) 12px;
+    margin: var(--alert-top) auto 0;
+    padding: 10px 26px 12px;
     overflow: hidden;
+    border: 1px solid rgb(var(--alert-rgb) / .65);
+    border-radius: var(--radius, 14px);
     color: var(--heading);
     background:
         linear-gradient(rgb(var(--alert-rgb) / .24), rgb(var(--alert-rgb) / .12)),
         rgb(12 4 7 / .8);
-    border-bottom: 1px solid rgb(var(--alert-rgb) / .65);
-    box-shadow: 0 10px 40px -10px rgb(var(--alert-rgb) / .6);
+    box-shadow: 0 0 0 1px rgb(var(--alert-rgb) / .18), 0 14px 44px -8px rgb(var(--alert-rgb) / .7);
     -webkit-backdrop-filter: blur(10px) saturate(140%);
     backdrop-filter: blur(10px) saturate(140%);
     font-size: 13px;
@@ -473,7 +499,7 @@ html:not(.js) [data-open-terminal] { display: none; }
     text-transform: uppercase;
     text-align: center;
     opacity: 0;
-    translate: 0 -110%;
+    translate: 0 calc(-1 * var(--alert-top) - 110%);
     transition: translate 420ms var(--ease-out), opacity 300ms var(--ease-out),
         background-color 300ms, border-color 300ms;
 }
@@ -536,7 +562,7 @@ html:not(.js) [data-open-terminal] { display: none; }
 
 /* contained: same bar, calm colors (accent is back to normal by now) */
 .term-alert.is-contained .term-alert-bar {
-    border-bottom-color: rgb(var(--accent-rgb) / .6);
+    border-color: rgb(var(--accent-rgb) / .6);
     box-shadow: 0 10px 40px -14px rgb(var(--accent-rgb) / .5);
     background:
         linear-gradient(rgb(var(--accent-rgb) / .18), rgb(var(--accent-rgb) / .08)),
@@ -551,8 +577,16 @@ html:not(.js) [data-open-terminal] { display: none; }
 @keyframes term-alert-pulse { from { opacity: .45; } to { opacity: 1; } }
 @keyframes term-alert-tape { to { background-position: 33.94px 0; } }
 
+@media (max-width: 799.98px) {
+    .term-alert { --alert-top: calc(var(--site-top, 14px) + 101px); }   /* two-row header */
+}
 @media (max-width: 640px) {
-    .term-alert-bar { gap: 10px; font-size: 11px; letter-spacing: .1em; line-height: 1.45; }
+    .term-alert-bar { gap: 10px; padding-inline: 16px; font-size: 11px; letter-spacing: .1em; line-height: 1.45; }
+}
+/* above the backdrop, or the toast is only a blur behind it */
+html[data-terminal="open"] .term-alert {
+    --alert-top: max(10px, env(safe-area-inset-top, 0px));
+    z-index: calc(var(--z-terminal) + 1);
 }
 
 /* ---------- fx off / reduced motion: everything static ---------- */

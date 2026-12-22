@@ -746,21 +746,35 @@ export default function init(ctx) {
         delete root.dataset.terminal;
         setOpeners(false);
 
+        // section targets (opts.focus, or a returnTo that was one and lost its
+        // temporary tabindex on blur) are made focusable just long enough to
+        // move focus there; if that still fails, fall back to <main>, else blur
         const target = opts.focus || (returnTo && returnTo.isConnected ? returnTo : null);
-        if (target) {
-            if (opts.focus && !target.hasAttribute('tabindex')) {
-                // section targets: focusable just long enough to move focus there
-                target.setAttribute('tabindex', '-1');
-                target.dataset.termTarget = '';
-                target.addEventListener('blur', () => {
-                    target.removeAttribute('tabindex');
-                    delete target.dataset.termTarget;
-                }, { once: true });
+        const tempFocus = (el) => {
+            if (el.hasAttribute('tabindex')) return;
+            el.setAttribute('tabindex', '-1');
+            el.dataset.termTarget = '';
+            el.addEventListener('blur', () => {
+                el.removeAttribute('tabindex');
+                delete el.dataset.termTarget;
+            }, { once: true });
+        };
+        let focused = false;
+        for (const el of [target, doc.querySelector('main')]) {
+            if (!el || focused) continue;
+            if (opts.focus && el === target) tempFocus(el);
+            el.focus({ preventScroll: true });
+            if (doc.activeElement !== el && !el.hasAttribute('tabindex')) {
+                tempFocus(el);
+                el.focus({ preventScroll: true });
             }
-            target.focus({ preventScroll: true });
-        } else if (term.contains(doc.activeElement)) {
-            doc.activeElement.blur();
+            focused = doc.activeElement === el;
+            if (!focused && el.dataset.termTarget === '') {
+                el.removeAttribute('tabindex'); // never left focusable after a miss
+                delete el.dataset.termTarget;
+            }
         }
+        if (!focused && term.contains(doc.activeElement)) doc.activeElement.blur();
 
         term.classList.remove('is-open');
         const finish = () => {

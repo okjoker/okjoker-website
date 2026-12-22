@@ -3,7 +3,8 @@
 
    html[data-cursor="on"]  set by cursor.js while the reticle is active
                            (fine pointer + fx on + terminal closed). Hides the
-                           native cursor everywhere except text entry.
+                           native cursor everywhere except text entry, and not
+                           while html[data-boot] (boot overlay above us) is set.
 
    The reticle is built by JS (aria-hidden, pointer-events: none):
      .cur[data-mode=idle|card|text|lock|native]   fixed overlay, z --z-cursor
@@ -22,14 +23,16 @@
 
 /* ---------- native cursor off; text entry keeps its I-beam ---------- */
 
-html[data-cursor="on"],
-html[data-cursor="on"] *,
-html[data-cursor="on"] *::before,
-html[data-cursor="on"] *::after {
+/* not while the boot overlay is up (html[data-boot]): it sits above the
+   reticle layer, so the native cursor stays the pointer feedback there */
+html[data-cursor="on"]:not([data-boot]),
+html[data-cursor="on"]:not([data-boot]) *,
+html[data-cursor="on"]:not([data-boot]) *::before,
+html[data-cursor="on"]:not([data-boot]) *::after {
     cursor: none !important;
 }
 
-html[data-cursor="on"] :is(
+html[data-cursor="on"]:not([data-boot]) :is(
     textarea,
     input:not([type]),
     input[type="text"], input[type="search"], input[type="email"], input[type="url"],
@@ -68,6 +71,8 @@ html[data-cursor="on"] :is(
     transform-origin: 0 0;
 }
 
+html[data-boot] .cur,
+html[data-boot] .cur-dot,
 .cur.is-hidden,
 .cur[data-mode="native"],
 .cur-dot.is-hidden,

@@ -91,6 +91,7 @@ export default function init(ctx) {
     let dirty = false;       // pointer or scroll moved since the last frame
     let scrollTimer = 0;
     let tap = null;
+    let overHeader = false;  // pointer over the fixed header pill: no proximity glow through it
 
     /* ---------- geometry (read only when stale) ---------- */
 
@@ -105,7 +106,7 @@ export default function init(ctx) {
         c.h = h;
         c.x = r.left + (r.width - w) / 2;
         c.y = r.top + (r.height - h) / 2;
-        c.sy = window.scrollY;
+        c.sy = ctx.scroll.y; // main's scroll listener keeps it current before any rAF: no layout read
         c.stale = false;
         const base = Math.max(TILT_MIN, TILT_MAX * Math.min(1, TILT_REF_H / h));
         let mx = base;
@@ -160,7 +161,7 @@ export default function init(ctx) {
     // Pointer/scroll changed: recompute every relevant card's targets from
     // cached rects (pure math; reads layout only for stale, visible cards).
     function retarget() {
-        const sy = window.scrollY;
+        const sy = ctx.scroll.y;
         const live = inside && kind !== 'touch' && !ctx.booting;
         const tilt = live && ctx.finePointer;
         if (!live) hovered = null;
@@ -193,7 +194,7 @@ export default function init(ctx) {
                 c.tS = 1;
             }
             let p = 0;
-            if (live && c.visible) {
+            if (live && c.visible && !overHeader) {
                 const dx = Math.max(-lx, 0, lx - c.w);
                 const dy = Math.max(-ly, 0, ly - c.h);
                 const d = Math.sqrt(dx * dx + dy * dy);
@@ -317,6 +318,7 @@ export default function init(ctx) {
         px = e.clientX;
         py = e.clientY;
         inside = true;
+        overHeader = e.target instanceof Element && !!e.target.closest('.site-header');
         const c = cardOf(e.target);
         if (c) {
             if (c !== hovered) {

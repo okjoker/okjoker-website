@@ -16,8 +16,17 @@
      - ONE rAF loop that only runs while something is moving: it sleeps once
        the pointer is still and every spring has settled, and wakes on input
      - the reticle parts move with transform: translate3d (compositor only)
-     - per-frame layout reads: just the locked element's rect. Magnet rects are
-       cached and re-measured on scroll/resize/transitions (visible ones only)
+     - no layout reads in rAF or in the scroll handler. The locked element's
+       rect and the magnet rects are cached together with the scroll offset they
+       were read at, and shifted by ctx.scroll.y deltas while the page scrolls
+       (elements inside position: fixed/sticky boxes don't shift). Re-reads
+       happen in one post-frame task (setTimeout 0 queued from rAF, so layout
+       is still clean = cheap): on lock, while an ancestor transitions or the
+       lock sits in a tilting card, on resize, and once when scrolling settles
+       (120ms without scroll), together with the hit test that
+       re-aims the reticle at whatever slid under a still pointer
+     - while the boot overlay is up (html[data-boot]) the reticle steps aside
+       and the native cursor is back (cursor.css), like for the terminal
      - mode changes are decided on pointerover (when the target changes), not
        on every pointermove
 
@@ -213,7 +222,10 @@ export default function init(ctx) {
 
     // mode: idle | card | text | lock | native
     let mode = 'idle', lockEl = null, pendingTimer = 0, unlockAt = -1e9;
-    let lockRect = null, lockKey = '', lockStable = 0;
+    let lockRect = null, lockSY = 0, lockFixed = false, lockTilt = false, lockTrack = 0;
+    let booting = root.hasAttribute('data-boot');
+    // post-frame work (reads with clean layout): see post()
+    let postQueued = false, hitPending = false, hitImmediate = false;
 
     // springs
     const ringS = spring2(px, py);
@@ -225,7 +237,7 @@ export default function init(ctx) {
     let labelFinal = '', decode = null, labelW = 64, labelH = 18, idleW = 64, idleH = 18;
 
     // magnets
-    let magnets = [], magDirty = true, magAt = 0;
+    let magnets = [], magDirty = true;
 
     // click fx
     let pulseAnim = null, sparkAnims = [];
@@ -306,20 +318,13 @@ export default function init(ctx) {
 
         // the locked element can change size without any event we hear (text
         // swapping glyphs, a font loading): a ResizeObserver wakes the loop
-        ro = 'ResizeObserver' in window ? new ResizeObserver(() => { lockStable = 0; kick(); }) : null;
+        ro = 'ResizeObserver' in window ? new ResizeObserver(() => track(12)) : null;
         io = 'IntersectionObserver' in window ? new IntersectionObserver(onMagnetsVisible, { rootMargin: '25% 0px' }) : null;
         collectMagnets();
 
-        applyPause();
-
         // Already over the page (fx just switched back on, or the mouse moved
-        // during boot)? Show up right where the pointer is, locked if need be.
-        if (ctx.pointer.inside && !termOpen && ctx.pointer.type !== 'touch') {
-            px = ctx.pointer.x;
-            py = ctx.pointer.y;
-            retarget(document.elementFromPoint(px, py), true);
-            show();
-        }
+        // during boot)? applyPause shows up right where the pointer is.
+        applyPause();
     }
 
     function disable() {
@@ -329,6 +334,8 @@ export default function init(ctx) {
         lastT = 0;
         clearTimeout(pendingTimer);
         clearTimeout(scrollEndTimer);
+        hitPending = false;
+        lockTrack = 0;
         ac?.abort();
         ro?.disconnect();
         io?.disconnect();
@@ -351,11 +358,14 @@ export default function init(ctx) {
         delete root.dataset.cursor;
     }
 
-    // terminal open (or closed) while enabled
+    // terminal or boot overlay up (or gone) while enabled
     function applyPause() {
         if (!enabled) return;
-        if (termOpen) {
-            delete root.dataset.cursor; // native cursor back for the terminal
+        if (termOpen || booting) {
+            // native cursor back: for the terminal by dropping the flag, for the
+            // boot overlay by cursor.css (html[data-boot] beats data-cursor)
+            if (termOpen) delete root.dataset.cursor;
+            else root.dataset.cursor = 'on';
             hide();
             resetMagnets(false);
         } else {
@@ -363,8 +373,12 @@ export default function init(ctx) {
             if (ctx.pointer.inside && ctx.pointer.type !== 'touch') {
                 px = ctx.pointer.x;
                 py = ctx.pointer.y;
-                retarget(document.elementFromPoint(px, py), true);
                 show();
+                // aim at what is under the pointer from the post-frame task
+                // (clean layout = a cheap hit test), not right here
+                hitPending = true;
+                hitImmediate = true;
+                queuePost();
             }
         }
     }
@@ -372,7 +386,7 @@ export default function init(ctx) {
     /* ---------- visibility ---------- */
 
     function show() {
-        if (!enabled || termOpen || !hidden) return;
+        if (!enabled || termOpen || booting || !hidden) return;
         hidden = false;
         // appear in place (no swoosh in from wherever we were last)
         ringS.x = px; ringS.y = py; ringS.vx = ringS.vy = 0;
@@ -402,14 +416,15 @@ export default function init(ctx) {
         px = e.clientX;
         py = e.clientY;
         lastMove = performance.now();
-        if (termOpen) return;
+        if (termOpen || booting) return;
         if (e.target !== curTarget) retarget(e.target);
+        if (mode === 'lock' && lockTilt) track(4); // the card tilts under it: follow
         if (hidden) show();
         else kick();
     }
 
     function onOver(e) {
-        if (e.pointerType === 'touch' || termOpen) return;
+        if (e.pointerType === 'touch' || termOpen || booting) return;
         if (e.target !== curTarget) retarget(e.target);
     }
 
@@ -419,7 +434,7 @@ export default function init(ctx) {
 
     function onDown(e) {
         if (e.pointerType === 'touch') { hide(); return; }
-        if (termOpen) return;
+        if (termOpen || booting) return;
         px = e.clientX;
         py = e.clientY;
         if (hidden) { retarget(e.target, true); show(); }
@@ -437,25 +452,33 @@ export default function init(ctx) {
     }
 
     let scrollEndTimer = 0;
+    // No reads here: cached rects follow ctx.scroll.y in the frame. A debounce,
+    // not `scrollend`: that fires after every wheel notch.
     function onScroll() {
-        magDirty = true;
-        if (hidden) return;
-        kick();
-        // Chromium re-dispatches pointerover after a scroll; this one hit test at
-        // scroll end covers browsers that don't.
         clearTimeout(scrollEndTimer);
-        scrollEndTimer = setTimeout(() => {
-            if (!enabled || hidden || termOpen) return;
-            const t = document.elementFromPoint(px, py);
-            if (t !== curTarget) retarget(t);
-        }, 140);
+        scrollEndTimer = setTimeout(onScrollEnd, 120);
+        if (!hidden) kick();
+    }
+
+    // Scrolling settled: one re-measure (parallax/reveals may have moved things)
+    // and one hit test for what slid under a still pointer. Chromium also
+    // re-dispatches pointerover after a scroll; this covers browsers that don't.
+    function onScrollEnd() {
+        if (!enabled) return;
+        magDirty = true;
+        if (mode === 'lock') lockTrack = Math.max(lockTrack, 2);
+        if (!hidden && !termOpen && !booting) {
+            hitPending = true;
+            hitImmediate = false;
+        }
+        if (hidden) queuePost(); else kick();
     }
 
     function onResize() {
         vw = root.clientWidth;
         vh = root.clientHeight;
         magDirty = true;
-        kick();
+        track(4);
     }
 
     function onVisibility() {
@@ -469,14 +492,90 @@ export default function init(ctx) {
 
     function onLayoutAnim(e) {
         // something started moving: if it carries the locked element, follow it
-        if (mode === 'lock' && lockEl && e.target instanceof Node && e.target.contains(lockEl)) {
-            lockStable = 0;
-            kick();
+        // (post-frame reads keep going for as long as the rect keeps changing)
+        if (mode === 'lock' && lockEl && e.target instanceof Node && e.target.contains(lockEl)) track(30);
+    }
+
+    function onLayoutAnimEnd(e) {
+        const t = e.target;
+        if (!(t instanceof Node)) return;
+        if (mode === 'lock' && lockEl && t.contains(lockEl)) track(3);
+        // a reveal/hover transition on (an ancestor of) a magnet may have moved it
+        for (const m of magnets) {
+            if (t.contains(m.el)) {
+                magDirty = true;
+                if (!hidden) kick();
+                break;
+            }
         }
     }
 
-    function onLayoutAnimEnd() {
-        magDirty = true; // a reveal/hover transition may have moved a magnet
+    // inside a position: fixed/sticky box, scrolling doesn't move it
+    // (style reads only, once per lock / magnet)
+    function isFixed(el) {
+        for (let n = el; n && n !== document.body && n !== root; n = n.parentElement) {
+            const p = getComputedStyle(n).position;
+            if (p === 'fixed' || p === 'sticky') return true;
+        }
+        return false;
+    }
+
+    function setLockRect(r) {
+        lockRect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+        lockSY = window.scrollY; // layout was just flushed by the rect read: free
+    }
+
+    // the cached lock rect, shifted by how far the page scrolled since it was read
+    function lockNow() {
+        if (!lockRect) return null;
+        const dy = lockFixed ? 0 : ctx.scroll.y - lockSY;
+        if (!dy) return lockRect;
+        return {
+            left: lockRect.left, right: lockRect.right, width: lockRect.width, height: lockRect.height,
+            top: lockRect.top - dy, bottom: lockRect.bottom - dy,
+        };
+    }
+
+    // keep re-reading the lock rect post-frame for at least n frames
+    function track(n) {
+        if (mode !== 'lock') return;
+        lockTrack = Math.max(lockTrack, n);
+        kick();
+    }
+
+    function queuePost() {
+        if (postQueued || !enabled) return;
+        postQueued = true;
+        setTimeout(post, 0);
+    }
+
+    // Runs as its own task right after the frame was rendered, so layout is
+    // clean and these reads don't force one. At most one batch per frame.
+    function post() {
+        postQueued = false;
+        if (!enabled) return;
+        if (hitPending) {
+            hitPending = false;
+            if (!hidden && !termOpen && !booting) {
+                const t = document.elementFromPoint(px, py);
+                if (t !== curTarget || hitImmediate) retarget(t, hitImmediate);
+            }
+        }
+        if (mode === 'lock' && lockEl && lockTrack > 0) {
+            if (!lockEl.isConnected) {
+                applyMode('idle', null);
+            } else {
+                const o = lockRect;
+                const r = lockEl.getBoundingClientRect();
+                const prevTop = o ? o.top + (lockFixed ? 0 : lockSY) : NaN;
+                setLockRect(r);
+                const moved = !o || Math.abs(o.left - r.left) > 0.5 || Math.abs(o.width - r.width) > 0.5
+                    || Math.abs(o.height - r.height) > 0.5 || Math.abs(prevTop - (r.top + (lockFixed ? 0 : lockSY))) > 0.5;
+                lockTrack = moved ? Math.max(lockTrack, 12) : lockTrack - 1;
+                if (moved) kick();
+            }
+        }
+        if (magDirty && magnets.length) measureMagnets();
     }
 
     /* ---------- modes ---------- */
@@ -544,9 +643,10 @@ export default function init(ctx) {
                 const cr = Math.max(2, Math.min(er + PAD, arm - 2, 14));
                 cur.style.setProperty('--cur-lock-arm', arm + 'px');
                 cur.style.setProperty('--cur-lock-r', cr + 'px');
-                lockRect = r;
-                lockKey = '';
-                lockStable = 0;
+                setLockRect(r);
+                lockFixed = isFixed(el);
+                lockTilt = !!el.closest(CARD_SEL);
+                lockTrack = 6; // catch hover transitions that start with the lock
                 ro?.observe(el);
             }
         }
@@ -554,7 +654,7 @@ export default function init(ctx) {
         const prev = mode;
         mode = next;
         lockEl = next === 'lock' ? el : null;
-        if (next !== 'lock') lockRect = null;
+        if (next !== 'lock') { lockRect = null; lockTrack = 0; }
         setModeAttr(next);
 
         if (next === 'lock') {
@@ -644,6 +744,7 @@ export default function init(ctx) {
                 s: spring2(),
                 cx: 0, cy: 0, w: 0, h: 0,
                 cap: custom > 0 ? custom : el.classList.contains('contact-email') ? MAG_MAX_BIG : MAG_MAX,
+                fixed: isFixed(el), sy: 0,
                 vis: !io, // without IntersectionObserver, treat all as visible
                 patch: null,
             };
@@ -710,9 +811,10 @@ export default function init(ctx) {
 
     // Cached "home" centers: the rect minus our own pull, so the zone stays put
     // while the element leans toward the pointer.
-    function measureMagnets(now) {
+    // (post-frame only, see post())
+    function measureMagnets() {
         magDirty = false;
-        magAt = now;
+        const sy = window.scrollY;
         for (const m of magnets) {
             if (!m.vis) continue;
             const r = m.el.getBoundingClientRect();
@@ -720,6 +822,7 @@ export default function init(ctx) {
             m.h = r.height;
             m.cx = r.left + r.width / 2 - m.s.x;
             m.cy = r.top + r.height / 2 - m.s.y;
+            m.sy = sy;
         }
     }
 
@@ -731,7 +834,7 @@ export default function init(ctx) {
             let ty = 0;
             if (live && m.vis && m.w > 0) {
                 const dx = px - m.cx;
-                const dy = py - m.cy;
+                const dy = py - (m.fixed ? m.cy : m.cy - (ctx.scroll.y - m.sy));
                 // zone: ~1.4× the element's size (+12px so tiny links still pull)
                 const nd = Math.max(Math.abs(dx) / (m.w * 0.7 + 12), Math.abs(dy) / (m.h * 0.7 + 12));
                 if (nd < 1) {
@@ -761,11 +864,12 @@ export default function init(ctx) {
         pulseAnim?.cancel();
         let from;
         let to;
-        if (mode === 'lock' && lockRect) {
-            const w = lockRect.width + PAD * 2;
-            const h = lockRect.height + PAD * 2;
-            const cx = lockRect.left + lockRect.width / 2;
-            const cy = lockRect.top + lockRect.height / 2;
+        const L = mode === 'lock' ? lockNow() : null;
+        if (L) {
+            const w = L.width + PAD * 2;
+            const h = L.height + PAD * 2;
+            const cx = L.left + L.width / 2;
+            const cy = L.top + L.height / 2;
             pulseEl.style.width = w + 'px';
             pulseEl.style.height = h + 'px';
             pulseEl.style.borderRadius = 'var(--cur-lock-r, 4px)';
@@ -841,19 +945,11 @@ export default function init(ctx) {
         if (!(dt > 0)) dt = 1 / 60;
         dt = Math.min(dt, 1 / 30);
 
-        /* reads first (one batch, before any style write this frame) */
-        if (mode === 'lock' && lockEl) {
-            if (!lockEl.isConnected) {
-                applyMode('idle', null);
-            } else {
-                const r = lockEl.getBoundingClientRect();
-                const key = `${r.left | 0},${r.top | 0},${r.width | 0},${r.height | 0}`;
-                lockStable = key === lockKey ? lockStable + 1 : 0;
-                lockKey = key;
-                lockRect = r;
-            }
-        }
-        if (magnets.length && (magDirty || now - magAt > 400)) measureMagnets(now);
+        /* no layout reads here: rects come from cache + ctx.scroll.y; fresh
+           reads are queued for the post-frame task */
+        if (mode === 'lock' && lockEl && !lockEl.isConnected) applyMode('idle', null);
+        if ((magnets.length && magDirty) || hitPending || (mode === 'lock' && lockTrack > 0)) queuePost();
+        const L = mode === 'lock' ? lockNow() : null;
 
         /* simulate */
         let busy = now - lastMove < 80; // pointer still moving
@@ -866,13 +962,13 @@ export default function init(ctx) {
         // brackets
         let x0, y0, x1, y1;
         let brSpring = now - unlockAt < 450 ? SP.brLock : SP.brIdle;
-        if (mode === 'lock' && lockRect) {
-            x0 = lockRect.left - PAD;
-            y0 = lockRect.top - PAD;
-            x1 = lockRect.right + PAD;
-            y1 = lockRect.bottom + PAD;
+        if (L) {
+            x0 = L.left - PAD;
+            y0 = L.top - PAD;
+            x1 = L.right + PAD;
+            y1 = L.bottom + PAD;
             brSpring = SP.brLock;
-            if (lockStable < 12) busy = true; // keep following while it moves
+            if (lockTrack > 0) busy = true; // keep following while it moves
         } else {
             const h = HALF[mode] || HALF.idle;
             x0 = ringS.x - h;
@@ -888,7 +984,7 @@ export default function init(ctx) {
         // label: under the frame when locked, else trailing the pointer
         let lx;
         let ly;
-        if (mode === 'lock' && lockRect) {
+        if (L) {
             lx = x0;
             ly = y1 + 7;
             if (ly + labelH > vh - 6) ly = y0 - 7 - labelH;
@@ -937,9 +1033,16 @@ export default function init(ctx) {
         applyPause();
     });
     ctx.on('ready', () => { if (enabled) collectMagnets(); });
+    // boot overlay up (first visit exit, terminal `reboot` replay) or gone
+    new MutationObserver(() => {
+        const b = root.hasAttribute('data-boot');
+        if (b === booting) return;
+        booting = b;
+        applyPause();
+    }).observe(root, { attributes: true, attributeFilter: ['data-boot'] });
     fineMQ.addEventListener?.('change', sync);
     forcedMQ.addEventListener?.('change', sync);
-    document.fonts?.ready.then(() => { if (enabled) measureIdleLabel(); });
+    document.fonts?.ready.then(() => { if (enabled) { measureIdleLabel(); magDirty = true; kick(); } });
 
     // The boot overlay sits above the cursor layer, so take over the cursor only
     // once the intro may start.
