@@ -11,8 +11,10 @@
      scrollspy  a[data-nav].is-active + aria-current, .nav-indicator vars,
                 ctx.emit('section', { id }).
      header     html[data-scrolled] past 40px; .site-header.is-hidden on a quick
-                down-scroll past 600px; back on any up-scroll, keyboard focus
-                inside it, the mouse at the top edge, or an open terminal.
+                down-scroll past 600px that the visitor made (wheel, touch,
+                keys, scrollbar; never a nav jump or other scripted scroll);
+                back on any up-scroll, keyboard focus inside it, the mouse at
+                the top edge, or an open terminal.
      hero       --hero-p (0..1) + .hero.is-leaving while the hero scrolls away.
      timeline   --timeline-progress on .timeline, .is-passed on its items.
      marquee    scroll velocity -> --marquee-skew per row and the playbackRate
@@ -43,6 +45,8 @@ const HIDE_SPEED = 4;     // px per 60Hz frame (ctx.scroll.velocity units)
 const HIDE_TRAVEL = 48;   // px of continuous downward travel before hiding
 const SHOW_TRAVEL = 6;    // px of upward travel that brings it back
 const TOP_EDGE = 72;      // px: the mouse this close to the top shows it
+const INPUT_MS = 400;     // a down-scroll hides the header only this soon after real input
+const SCROLL_KEYS = new Set([' ', 'ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End']);
 
 // marquee
 const SKEW_PER_V = 0.3;   // deg per px/frame of velocity
@@ -92,6 +96,10 @@ export default function init(ctx) {
     const st = { y: ctx.scroll.y, down: 0, up: 0, scrolled: null, hidden: false, active: null, heroP: -1, leaving: null, tlP: -1, progress: -1 };
     let terminalOpen = false;
     let focusLock = false;
+    // When the visitor last drove the page. Nav clicks, back/forward, the
+    // terminal's `open` and reflows also scroll, but must leave the header alone.
+    let userScrollUntil = 0;
+    let dragging = false;     // a held pointer: the scrollbar, or a touch drag
     // Scroll velocity in px per 60Hz frame (+ = down), measured from frame
     // deltas here rather than ctx.scroll.velocity, which spikes on the first
     // frame of every scroll (see report).
@@ -215,7 +223,12 @@ export default function init(ctx) {
         if (dy > 0) { st.down += dy; st.up = 0; } else if (dy < 0) { st.up -= dy; st.down = 0; }
         if (!motionOK() || terminalOpen || focusLock || y < HIDE_AFTER) setHidden(false);
         else if (st.up > SHOW_TRAVEL) setHidden(false);
-        else if (st.down > HIDE_TRAVEL && vel > HIDE_SPEED) setHidden(true);
+        else if (st.down > HIDE_TRAVEL && vel > HIDE_SPEED) {
+            const p = ctx.pointer;
+            const pointerOnHeader = p.inside && p.type === 'mouse' && p.y < TOP_EDGE;
+            const byVisitor = dragging || performance.now() < userScrollUntil;
+            if (byVisitor && !pointerOnHeader) setHidden(true);
+        }
     }
 
     // scrollspy ------------------------------------------------------------
@@ -325,6 +338,14 @@ export default function init(ctx) {
             const list = r.track && r.track.getAnimations ? r.track.getAnimations() : [];
             r.anim = list.find((a) => /marquee/i.test(a.animationName || '')) || list[0] || null;
             r.rate = NaN;
+            // Scrolling up plays the loop backwards, and a CSS animation that
+            // runs back to time 0 finishes and stops for good. Start it far
+            // from 0; every iteration looks the same, so nothing jumps.
+            const timing = r.anim && r.anim.effect && r.anim.effect.getComputedTiming();
+            const loop = timing && Number(timing.duration);
+            if (loop > 0 && (r.anim.currentTime || 0) < loop * 500) {
+                r.anim.currentTime = (r.anim.currentTime || 0) + loop * 1000;
+            }
         }
     }
 
@@ -521,6 +542,33 @@ export default function init(ctx) {
     });
 
     /* ---------------- events ---------------- */
+
+    // Tabbing can reach a link before its card has scrolled in: never leave
+    // keyboard focus on something invisible.
+    document.addEventListener('focusin', (e) => {
+        const el = e.target instanceof Element && e.target.closest('[data-reveal]');
+        if (!el || el.classList.contains('reveal-done')) return;
+        if (!el.classList.contains('is-in')) {
+            markIn(el, 0, true);
+            ctx.emit('reveal', { el, delay: 0 }); // the text module still runs its effect
+        } else {
+            el.classList.add('reveal-done');
+        }
+        waiting.delete(el);
+    });
+
+    // the visitor's own scrolling, as opposed to scripted or reflow scrolls
+    const userScrolled = () => { userScrollUntil = performance.now() + INPUT_MS; };
+    for (const type of ['wheel', 'touchmove']) window.addEventListener(type, userScrolled, { passive: true });
+    window.addEventListener('keydown', (e) => { if (SCROLL_KEYS.has(e.key)) userScrolled(); }, { passive: true });
+    window.addEventListener('pointerdown', (e) => {
+        // a press on the page scrollbar lands outside the root's client box
+        if (e.clientX >= root.clientWidth || e.pointerType !== 'mouse') dragging = true;
+    }, { passive: true });
+    const release = () => { if (dragging) { dragging = false; userScrolled(); } };
+    window.addEventListener('pointerup', release, { passive: true });
+    window.addEventListener('pointercancel', release, { passive: true });
+    window.addEventListener('blur', release);
 
     ctx.on('fx', ({ on }) => {
         try {

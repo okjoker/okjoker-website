@@ -54,6 +54,7 @@
     --accent-rgb: 127 200 169;
     --accent-2: #9b87ff;
     --accent-2-rgb: 155 135 255;
+    --accent-ink: var(--accent);   /* accent for small text: tuned per theme for contrast */
     --alert: #ff5c7a;
     --alert-rgb: 255 92 122;
     --warn: #ffc46b;
@@ -70,12 +71,13 @@
     --glass-border: rgba(17, 19, 21, 0.10);
     --glass-highlight: rgba(255, 255, 255, 0.70);
     --text: #2b2d30;
-    --muted: #5d6268;
+    --muted: #4f545a;
     --heading: #111315;
     --accent: #2c7a5b;
     --accent-rgb: 44 122 91;
     --accent-2: #5b47d6;
     --accent-2-rgb: 91 71 214;
+    --accent-ink: #1f5c44;         /* >= 4.5:1 even over the darker aurora */
     --alert: #c02d4b;
     --alert-rgb: 192 45 75;
     --warn: #a86a12;
@@ -88,6 +90,9 @@
 :root[data-alert="on"] {
     --accent: var(--alert);
     --accent-rgb: var(--alert-rgb);
+}
+:root[data-theme="light"][data-alert="on"] {
+    --accent-ink: #9c1f3a;
 }
 
 /* accessibility utilities */
@@ -118,9 +123,20 @@
 }
 .skip-link:focus-visible { translate: 0 0; }
 
-/* theme switch: main.js animates a circular clip on the new snapshot */
+/* theme switch: the new theme grows out of the toggle as a circle.
+   main.js sets --vt-x / --vt-y (the toggle's centre) and --vt-r (the distance
+   to the farthest corner) just before it starts the view transition. */
+/* let clicks reach the page while the reveal plays */
+::view-transition { pointer-events: none; }
 ::view-transition-old(root),
 ::view-transition-new(root) {
     animation: none;
     mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+    animation: okj-theme-reveal 850ms var(--ease-in-out) both;
+}
+@keyframes okj-theme-reveal {
+    from { clip-path: circle(0 at var(--vt-x, 100%) var(--vt-y, 0)); }
+    to   { clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 100%) var(--vt-y, 0)); }
 }

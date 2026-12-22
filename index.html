@@ -75,13 +75,13 @@
                 <a href="#contact" data-nav="contact">Contact</a>
             </nav>
             <div class="nav-controls">
-                <button id="fx-toggle" class="chip" type="button" aria-pressed="true" title="Turn motion effects on or off">fx <span class="fx-state">on</span></button>
-                <button id="theme-toggle" class="chip" type="button" aria-label="Switch color theme">light</button>
+                <button id="fx-toggle" class="chip" type="button" aria-pressed="true" title="Turn motion effects on or off">fx<span class="sr-only"> motion effects</span> <span class="fx-state" aria-hidden="true">on</span></button>
+                <button id="theme-toggle" class="chip" type="button" aria-label="Switch to light theme">light</button>
             </div>
         </div>
     </header>
 
-    <main id="main">
+    <main id="main" tabindex="-1">
 
         <section class="hero" id="top" aria-labelledby="hero-name">
             <div class="hero-inner">
@@ -258,7 +258,7 @@
                     </div>
                     <div class="entry-head">
                         <h3>Sentinel Llama</h3>
-                        <a class="repo-link" href="https://github.com/okjoker/Sentinellama" data-magnetic>repo<span class="arrow" aria-hidden="true">&#8599;</span></a>
+                        <a class="repo-link" href="https://github.com/okjoker/Sentinellama" data-magnetic>repo<span class="sr-only"> for Sentinel Llama</span><span class="arrow" aria-hidden="true">&#8599;</span></a>
                     </div>
                     <p>An intrusion detection experiment that watches Windows Security logs (4625 failed logons, 4720 account creations) and has a local Llama 3.2 model, running through Ollama, label each event as clean or suspicious. Before the model sees an event, it pulls related MITRE ATT&amp;CK entries from a Pinecone index so the verdict has some real context behind it.</p>
                     <p class="tools">Python, Ollama, Pinecone</p>
@@ -283,7 +283,7 @@
                     </div>
                     <div class="entry-head">
                         <h3>This site</h3>
-                        <a class="repo-link" href="https://github.com/okjoker/okjoker-website" data-magnetic>repo<span class="arrow" aria-hidden="true">&#8599;</span></a>
+                        <a class="repo-link" href="https://github.com/okjoker/okjoker-website" data-magnetic>repo<span class="sr-only"> for this site</span><span class="arrow" aria-hidden="true">&#8599;</span></a>
                     </div>
                     <p>Plain HTML, CSS and JavaScript, no frameworks or build step. A WebGL shader draws the background and a canvas runs the network animation behind it. Hosted on Firebase Hosting, deployed by GitHub Actions on every push. DNS and TLS go through Cloudflare.</p>
                     <p class="tools">WebGL, Canvas, Firebase Hosting, GitHub Actions, Cloudflare</p>
@@ -348,11 +348,11 @@
 
     <footer class="site-footer" id="contact" aria-labelledby="contact-title">
         <div class="footer-inner">
-            <header class="section-head" data-reveal>
+            <div class="section-head" data-reveal>
                 <span class="section-index" aria-hidden="true">04</span>
                 <h2 id="contact-title" data-scramble>Contact</h2>
                 <span class="section-tag" aria-hidden="true">~/contact.sh</span>
-            </header>
+            </div>
 
             <a class="contact-email" href="mailto:ijaxrox@gmail.com" data-reveal data-magnetic data-scramble="hover">ijaxrox@gmail.com</a>
 

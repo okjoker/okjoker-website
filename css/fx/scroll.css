@@ -242,6 +242,13 @@ html[data-fx="off"] .site-header.is-hidden {
     translate: 0 calc(var(--hero-p, 0) * -14vh);
 }
 
+/* a focused link or button never sits in a faded, shifted column */
+.hero.is-leaving .hero-copy:focus-within,
+html[data-fx] .hero.is-leaving .hero-copy:focus-within {
+    transform: none;
+    opacity: 1;
+}
+
 @media (max-width: 860px) {
     .hero.is-leaving .hero-copy {
         transform:

@@ -105,11 +105,20 @@ function syncFxButton() {
     if (state) state.textContent = ctx.fx ? 'on' : 'off';
 }
 
-function setFx(on) {
-    root.dataset.fx = on ? 'on' : 'off';
-    try { localStorage.setItem('fx', root.dataset.fx); } catch (e) { /* ignore */ }
+// Only a real change is announced: modules re-arm effects on `fx`, so a
+// repeated "on" must not replay everything below the fold.
+function writeFx(v) {
     syncFxButton();
-    ctx.emit('fx', { on: !!on });
+    if (root.dataset.fx === v) return;
+    root.dataset.fx = v;
+    syncFxButton();
+    ctx.emit('fx', { on: v === 'on' });
+}
+
+function setFx(on) {
+    const v = on ? 'on' : 'off';
+    try { localStorage.setItem('fx', v); } catch (e) { /* ignore */ }
+    writeFx(v);
 }
 
 fxBtn?.addEventListener('click', () => setFx(!ctx.fx));
@@ -120,11 +129,7 @@ syncFxButton();
 reduceMQ.addEventListener?.('change', () => {
     let saved = null;
     try { saved = localStorage.getItem('fx'); } catch (e) { /* ignore */ }
-    if (saved === null) {
-        root.dataset.fx = reduceMQ.matches ? 'off' : 'on';
-        syncFxButton();
-        ctx.emit('fx', { on: ctx.fx });
-    }
+    if (saved === null) writeFx(reduceMQ.matches ? 'off' : 'on');
 });
 
 /* ---------- theme toggle (circular view-transition reveal) ---------- */
@@ -132,42 +137,63 @@ reduceMQ.addEventListener?.('change', () => {
 const themeBtn = document.getElementById('theme-toggle');
 const themeMeta = document.querySelector('meta[name="theme-color"]');
 
+let themeWanted = null;   // the latest theme asked for, recorded at once so rapid clicks each count
+let themeVT = null;       // the reveal that is running, if any
+
 function syncThemeButton() {
-    if (themeBtn) themeBtn.textContent = ctx.theme === 'light' ? 'dark' : 'light';
+    const next = ctx.theme === 'light' ? 'dark' : 'light';
+    if (themeBtn) {
+        themeBtn.textContent = next;
+        // the accessible name contains the visible word, so "click light" works by voice
+        themeBtn.setAttribute('aria-label', `Switch to ${next} theme`);
+    }
     if (themeMeta) themeMeta.setAttribute('content', THEME_COLOR[ctx.theme]);
+}
+
+// Applies the most recent request, so a view-transition callback that runs
+// late can never bring back a theme the visitor has already clicked away from.
+function applyTheme() {
+    const theme = themeWanted || ctx.theme;
+    if (theme === ctx.theme) return;
+    root.dataset.theme = theme;
+    try { localStorage.setItem('theme', theme); } catch (e) { /* ignore */ }
+    syncThemeButton();
+    ctx.emit('theme', { theme });
 }
 
 function setTheme(theme, originEl) {
     theme = theme === 'light' ? 'light' : 'dark';
-    if (theme === ctx.theme) return;
+    if (theme === (themeWanted || ctx.theme)) return;
+    themeWanted = theme;
 
-    const apply = () => {
-        root.dataset.theme = theme;
-        try { localStorage.setItem('theme', theme); } catch (e) { /* ignore */ }
-        syncThemeButton();
-        ctx.emit('theme', { theme });
-    };
-
-    if (!document.startViewTransition || !ctx.fx || reduceMQ.matches) {
-        apply();
+    // One reveal at a time: switching again mid-reveal finishes it and swaps
+    // instantly. Starting a second view transition on top of a running one
+    // can crash Chromium's renderer.
+    if (themeVT || !document.startViewTransition || !ctx.fx || reduceMQ.matches) {
+        themeVT?.skipTransition();
+        applyTheme();
         return;
     }
 
+    // The reveal itself is a CSS animation (core.css) that grows a circle from
+    // the toggle's centre out to the farthest corner of the window.
     const r = (originEl || themeBtn)?.getBoundingClientRect();
     const x = r ? r.left + r.width / 2 : window.innerWidth - 40;
     const y = r ? r.top + r.height / 2 : 40;
     const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    root.style.setProperty('--vt-x', `${x}px`);
+    root.style.setProperty('--vt-y', `${y}px`);
+    root.style.setProperty('--vt-r', `${Math.ceil(radius)}px`);
 
-    const transition = document.startViewTransition(apply);
-    transition.ready.then(() => {
-        root.animate(
-            { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-            { duration: 850, easing: 'cubic-bezier(.65, 0, .35, 1)', pseudoElement: '::view-transition-new(root)' },
-        );
-    }).catch(() => { /* transition skipped; theme is applied either way */ });
+    const vt = document.startViewTransition(applyTheme);
+    themeVT = vt;
+    vt.ready.catch(() => { /* skipped: the theme is applied either way */ });
+    vt.finished.catch(() => {}).finally(() => { if (themeVT === vt) themeVT = null; });
 }
 
-themeBtn?.addEventListener('click', () => setTheme(ctx.theme === 'light' ? 'dark' : 'light', themeBtn));
+themeBtn?.addEventListener('click', () => {
+    setTheme((themeWanted || ctx.theme) === 'light' ? 'dark' : 'light', themeBtn);
+});
 syncThemeButton();
 
 /* ---------- red alert ---------- */
@@ -211,10 +237,20 @@ let lastT = 0;          // 0 = no previous frame in the current run
 let lastScrollAt = 0;
 let scrollRaf = 0;
 
+// One cheap read per scroll event. Scroll events are dispatched before any
+// rAF callback of the same frame, so modules read ctx.scroll.y in their frame
+// code instead of touching window.scrollY after they have written styles
+// (which would force the browser to lay the page out again mid-frame).
+function readScroll() {
+    const y = window.scrollY;
+    ctx.scroll.y = y;
+    ctx.scroll.progress = Math.min(1, Math.max(0, y / ctx.scroll.max));
+}
+
+// The page height needs layout, so it is only measured when a size changes.
 function measureScroll() {
     ctx.scroll.max = Math.max(1, root.scrollHeight - window.innerHeight);
-    ctx.scroll.y = window.scrollY;
-    ctx.scroll.progress = Math.min(1, Math.max(0, window.scrollY / ctx.scroll.max));
+    readScroll();
 }
 
 // velocity is in px per 60Hz frame (positive = scrolling down), eased so it
@@ -223,10 +259,11 @@ function measureScroll() {
 // its frame's rAF timestamp was taken, so mixing in performance.now() would
 // give a negative interval and a huge fake spike on the first frame.
 function scrollTick(t) {
+    const y = ctx.scroll.y;
     const dt = lastT ? t - lastT : 0;
-    const instant = dt > 4 && dt < 100 ? ((window.scrollY - lastY) / dt) * 16.667 : 0;
+    const instant = dt > 4 && dt < 100 ? ((y - lastY) / dt) * 16.667 : 0;
     if (lastT) ctx.scroll.velocity += (instant - ctx.scroll.velocity) * 0.25;
-    lastY = window.scrollY;
+    lastY = y;
     lastT = t;
     const scrolledRecently = performance.now() - lastScrollAt < 150;
     if (scrolledRecently || Math.abs(ctx.scroll.velocity) > 0.02) {
@@ -239,7 +276,7 @@ function scrollTick(t) {
 }
 
 window.addEventListener('scroll', () => {
-    measureScroll();
+    readScroll();
     lastScrollAt = performance.now();
     if (!scrollRaf) scrollRaf = requestAnimationFrame(scrollTick);
 }, { passive: true });
@@ -266,6 +303,12 @@ async function load(name) {
     } catch (err) {
         ctx.modules[name] = null;
         console.error(`[okj] module "${name}" failed:`, err);
+        // Nothing else will ever lift the boot overlay: do it now rather than
+        // leaving a blank screen up until the 6s failsafe.
+        if (name === 'boot' && root.hasAttribute('data-boot')) {
+            root.removeAttribute('data-boot');
+            finishBoot();
+        }
     }
 }
 

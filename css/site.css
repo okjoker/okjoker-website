@@ -207,7 +207,7 @@ body {
 /* ---------- 04 links, focus, selection ------------------------------------ */
 
 a {
-    color: var(--accent);
+    color: var(--accent-ink);
     text-decoration: none;
 }
 
@@ -270,6 +270,23 @@ a {
     padding-inline: var(--site-x);
     pointer-events: none;
 }
+
+/* a soft fade behind the pill, so text scrolling under the header doesn't
+   show in fragments around it; it slides away with the header */
+.site-header::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--site-top)) 0 -44px;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(180deg,
+        color-mix(in srgb, var(--bg) 92%, transparent) 0%,
+        color-mix(in srgb, var(--bg) 72%, transparent) 50%,
+        transparent 100%);
+    opacity: 0;
+    transition: opacity var(--dur-3) var(--ease-out);
+}
+html[data-scrolled] .site-header::before { opacity: 1; }
 
 .nav-shell {
     position: relative;
@@ -556,7 +573,7 @@ html[data-scrolled] .nav-shell {
     align-items: end;
     min-height: 100vh;
     min-height: 100svh;
-    padding: calc(var(--site-top) + 120px) var(--site-x) clamp(112px, 15vh, 150px);
+    padding: calc(var(--site-top) + clamp(56px, 10vh, 120px)) var(--site-x) clamp(96px, 12vh, 150px);
 }
 
 /* soft scrim under the copy so the moving background never fights the text */
@@ -588,7 +605,7 @@ html[data-scrolled] .nav-shell {
     align-items: center;
     gap: 14px;
     margin-bottom: clamp(14px, 2.2vh, 24px);
-    color: var(--accent);
+    color: var(--accent-ink);
     font-family: var(--mono);
     font-size: .76rem;
     font-weight: 500;
@@ -611,7 +628,8 @@ html[data-scrolled] .nav-shell {
     margin-left: -.04em;
     padding-bottom: .05em;
     color: var(--heading);
-    font-size: clamp(3.6rem, 12.5vw, 11.5rem);
+    font-size: clamp(3.6rem, min(12.5vw, 17vh), 11.5rem);
+    font-size: clamp(3.6rem, min(12.5vw, 17svh), 11.5rem);
     font-weight: 650;
     font-stretch: 92%;
     line-height: .92;               /* keeps the j descender off the b below */
@@ -643,7 +661,7 @@ html[data-scrolled] .nav-shell {
 }
 
 .hero-role-sep {
-    color: var(--accent);
+    color: var(--accent-ink);
 }
 
 .hero-rotator {
@@ -864,10 +882,20 @@ html[data-scrolled] .nav-shell {
 
 .scroll-cue:hover { color: var(--heading); }
 
+/* never fade out while it holds keyboard focus */
+.scroll-cue:focus-visible { opacity: 1; }
+
+/* short windows (most laptops once the browser's toolbars are counted): no
+   room for the cue under the copy, so drop it and keep the buttons in view */
+@media (max-height: 859.98px) and (min-width: 720px) {
+    .hero { padding-bottom: clamp(36px, 7vh, 64px); }
+    .scroll-cue { display: none; }
+}
+
 .scroll-cue-line {
     position: relative;
     width: 9px;
-    height: 58px;
+    height: clamp(36px, 5.4vh, 58px);
     background: linear-gradient(180deg, transparent, var(--site-line) 25% 75%, transparent) 50% 0 / 1px 100% no-repeat;
 }
 
@@ -1334,7 +1362,7 @@ html.reveal-armed .timeline-item:not(.is-passed) .timeline-node::before {
     align-items: baseline;
     gap: 10px;
     margin-bottom: 12px;
-    color: var(--accent);
+    color: var(--accent-ink);
     font-family: var(--mono);
     font-size: .72rem;
     font-weight: 600;
@@ -1595,7 +1623,7 @@ html.reveal-armed .timeline-item:not(.is-passed) .timeline-node::before {
     padding: 6px 0;
     border: 0;
     background-color: transparent;
-    color: var(--muted);
+    color: var(--text);
     font: inherit;
     text-align: left;
     cursor: pointer;
@@ -1669,7 +1697,7 @@ html[data-fx="off"] .brand-mark::after,
 html[data-fx="off"] .card::before,
 html[data-fx="off"] .dossier-code .ok,
 html[data-fx="off"] #fx-toggle::after,
-html[data-fx="off"] .timeline-node::before,
+html[data-fx="off"] .timeline-item .timeline-node::before,
 html[data-fx="off"] body::after {
     animation: none;
 }
@@ -1689,7 +1717,7 @@ html[data-fx="off"] .nav-indicator {
     html:not([data-fx="on"]) .card::before,
     html:not([data-fx="on"]) .dossier-code .ok,
     html:not([data-fx="on"]) #fx-toggle::after,
-    html:not([data-fx="on"]) .timeline-node::before,
+    html:not([data-fx="on"]) .timeline-item .timeline-node::before,
     html:not([data-fx="on"]) body::after {
         animation: none;
     }
@@ -1866,18 +1894,25 @@ html[data-fx="off"] .nav-indicator {
 @media print {
     @page { margin: 14mm 16mm; }
 
-    :root {
+    :root,
+    :root[data-theme],
+    :root[data-theme][data-alert] {
         --bg: #fff;
         --text: #1d1f21;
         --muted: #55595e;
         --heading: #000;
         --accent: #1f5c44;
         --accent-rgb: 31 92 68;
+        --accent-ink: #1f5c44;
+        --accent-2: #4a3bb0;
         --rule: #d6d6d6;
     }
 
     html, body { background: #fff !important; color: var(--text); }
     body::before, body::after { display: none !important; }
+
+    /* paper shows one instant: nothing may be caught mid-fade */
+    *, *::before, *::after { transition: none !important; animation: none !important; }
 
     /* everything outside the content (header, canvases, boot, HUD, terminal, cursor…) */
     body > :not(main):not(.site-footer) { display: none !important; }
@@ -1971,4 +2006,25 @@ html[data-fx="off"] .nav-indicator {
     .marquee-track > span { color: CanvasText !important; -webkit-text-stroke: 0 !important; }
     .btn::after, .repo-link .arrow, .cert h3::before, .marquee-track > span::after { background: CanvasText; }
     .nav-indicator { border: 1px solid Highlight; }
+}
+
+
+/* ---------- 19 resilience ---------------------------------------------------- */
+
+/* the toggles need JS; without it they would look clickable and do nothing */
+html:not(.js) .nav-controls { display: none; }
+
+/* without JS there is no fx switch to stop the marquee, so it stays still */
+html:not(.js) .marquee-track { animation: none; }
+
+/* the skip link focuses <main>; a ring around the whole page helps nobody */
+#main:focus { outline: none; }
+
+/* touch: give small inline links a finger-sized hit area without moving text */
+@media (pointer: coarse) {
+    .contact-meta a {
+        padding-block: 10px;
+        margin-block: -10px;
+    }
+    .entry p a { padding-block: 10px; }
 }
